@@ -283,6 +283,38 @@ describe("KitchenDisplayScreen", () => {
     );
   });
 
+  it("renders one retained row per table after multiple bills leave the feed", () => {
+    const initial = structuredClone(sampleKitchenDisplayResponse);
+    const { rerender } = render(
+      <KitchenDisplayScreen data={initial} isLoading={false} error={null} />,
+    );
+    const next = structuredClone(initial);
+    const order = next.activeOrders.inHouse.find((order) => order.displayRef === "12")!;
+    order.billId = "second-bill-at-12";
+    next.tables.find((row) => row.displayRef === "12")!.liveOverlay!.billId = order.billId;
+    rerender(<KitchenDisplayScreen data={next} isLoading={false} error={null} />);
+    const empty = {
+      ...next,
+      tables: [],
+      activeOrders: { inHouse: [], takeaway: [], unassigned: [] },
+    };
+    rerender(<KitchenDisplayScreen data={empty} isLoading={false} error={null} />);
+    expect(screen.getAllByRole("button", { name: /^live order 12$/i })).toHaveLength(1);
+  });
+
+  it("does not write retained overlays into the fetched snapshot", () => {
+    const initial = structuredClone(sampleKitchenDisplayResponse);
+    const { rerender } = render(
+      <KitchenDisplayScreen data={initial} isLoading={false} error={null} />,
+    );
+    const next = structuredClone(initial);
+    next.tables.forEach((row) => { row.liveOverlay = null; });
+    next.activeOrders.inHouse = [];
+    rerender(<KitchenDisplayScreen data={next} isLoading={false} error={null} />);
+    expect(next.tables.every((row) => row.liveOverlay === null)).toBe(true);
+    expect(screen.getByRole("button", { name: /^live order 12$/i })).toBeInTheDocument();
+  });
+
   it("opens the full cheque when a booking with an active order is clicked", () => {
     render(
       <KitchenDisplayScreen

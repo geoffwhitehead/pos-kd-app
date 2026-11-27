@@ -150,8 +150,10 @@ function mergeRetainedRows(
   rows: ServiceBoardRow[],
   retainedOrders: RetainedActiveOrder[],
 ) {
-  const rowsByDisplayRef = new Map(rows.map((row) => [row.displayRef, row]));
-  const mergedRows = [...rows];
+  const mergedRows = rows.map((row) => ({ ...row }));
+  const rowsByDisplayRef = new Map(
+    mergedRows.map((row) => [row.displayRef, row]),
+  );
 
   for (const retainedOrder of retainedOrders) {
     const existingRow = rowsByDisplayRef.get(retainedOrder.displayRef);
@@ -167,7 +169,7 @@ function mergeRetainedRows(
       continue;
     }
 
-    mergedRows.push({
+    const retainedRow: ServiceBoardRow = {
       displayRef: retainedOrder.displayRef,
       tableRef: retainedOrder.tableRef,
       floor: retainedOrder.floor,
@@ -176,7 +178,9 @@ function mergeRetainedRows(
         ...retainedOrder.liveOverlay,
         isRetained: true,
       },
-    });
+    };
+    mergedRows.push(retainedRow);
+    rowsByDisplayRef.set(retainedRow.displayRef, retainedRow);
   }
 
   return mergedRows;
