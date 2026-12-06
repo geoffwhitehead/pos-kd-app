@@ -2,6 +2,7 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "pos-kitchen",
   "account_id": "70ac66aefe915b84ea0517e253f40d2e",
+  "upload_source_maps": true,
   "main": "worker/index.mjs",
   "compatibility_date": "2026-10-09",
   "workers_dev": true,

@@ -10,7 +10,7 @@
     "build:cloudflare": "tsc -b && vite build --mode cloudflare",
     "dev:cloudflare": "yarn build:cloudflare && wrangler dev",
     "deploy:check": "yarn build:cloudflare && wrangler deploy --dry-run",
-    "deploy": "yarn build:cloudflare && wrangler deploy",
+    "deploy": "yarn build:cloudflare && wrangler deploy $(test -z \"$(git status --porcelain --untracked-files=normal)\" && git rev-parse --verify HEAD | sed 's/^/--tag git-/')",
     "test": "vitest run",
     "test:watch": "vitest"
   },
