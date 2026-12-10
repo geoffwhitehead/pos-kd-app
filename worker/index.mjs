@@ -1,4 +1,4 @@
-import { observeHttp } from "./observability.mjs";
+import { observeHttp, operationFor, writeObservation } from "./observability.mjs";
 const routes = new Set([
   "GET /api/kd/board/diary",
   "POST /api/security/pair",
@@ -15,7 +15,7 @@ function failure(status, message) {
   );
 }
 
-export async function proxyApi(request, env, upstreamFetch = fetch) {
+export async function proxyApi(request, env, upstreamFetch = fetch, requestId = crypto.randomUUID()) {
   const url = new URL(request.url);
   if (!routes.has(`${request.method} ${url.pathname}`))
     return failure(404, "Not found.");
@@ -28,19 +28,24 @@ export async function proxyApi(request, env, upstreamFetch = fetch) {
   )
     return failure(403, "Request not permitted.");
 
-  const target = new URL(env.POS_API_ORIGIN);
+  const logFailure = (stage, errorCategory, upstreamStatus) => writeObservation({
+    service: 'pos-kitchen', event: 'dependency_failure', layer: 'worker', operation: operationFor(request),
+    dependency: 'pos-server', requestId, stage, errorCategory, upstreamStatus,
+  });
+  const target = URL.parse(env.POS_API_ORIGIN);
   if (
-    target.protocol !== "https:" ||
+    !target || target.protocol !== "https:" ||
     target.username ||
     target.password ||
     target.pathname !== "/" ||
     target.search ||
     target.hash
   ) {
+    logFailure('configuration', 'unexpected');
     throw new Error("Invalid API origin");
   }
   target.pathname = url.pathname;
-  const headers = new Headers({ Accept: "application/json" });
+  const headers = new Headers({ Accept: "application/json", "X-Nomii-Request-Id": requestId });
   for (const name of [
     "Authorization",
     "X-Refresh-Token",
@@ -66,13 +71,23 @@ export async function proxyApi(request, env, upstreamFetch = fetch) {
     });
     headers.set("Content-Type", "application/json");
   }
-  const upstream = await upstreamFetch(target, {
-    method: request.method,
-    headers,
-    body,
-    redirect: "manual",
-    signal: AbortSignal.timeout(20_000),
-  });
+  let upstream;
+  try {
+    upstream = await upstreamFetch(target, {
+      method: request.method,
+      headers,
+      body,
+      redirect: "manual",
+      signal: AbortSignal.timeout(20_000),
+    });
+  } catch (error) {
+    const timeout = ['TimeoutError', 'AbortError'].includes(error?.name);
+    logFailure('fetch', timeout ? 'dependency_timeout' : 'dependency_unavailable');
+    throw error;
+  }
+  if ((upstream.status >= 300 && upstream.status < 400) || upstream.status >= 500) {
+    logFailure('upstream_status', 'dependency_unavailable', upstream.status);
+  }
   if (upstream.status >= 300 && upstream.status < 400)
     return failure(502, "Unexpected API redirect.");
   const responseHeaders = new Headers({
@@ -94,13 +109,14 @@ export default {
   async fetch(request, env) {
     const pathname = new URL(request.url).pathname;
     if (pathname === "/api" || pathname.startsWith("/api/")) {
+      const requestId = crypto.randomUUID();
       return observeHttp("pos-kitchen", "production", request, async () => {
         try {
-          return await proxyApi(request, env);
+          return await proxyApi(request, env, fetch, requestId);
         } catch {
           return failure(502, "Kitchen data unavailable. Retrying shortly.");
         }
-      });
+      }, requestId);
     }
     return env.ASSETS.fetch(request);
   },
