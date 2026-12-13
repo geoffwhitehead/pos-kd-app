@@ -20,6 +20,23 @@ import type {
 } from "../types/kitchenDisplay";
 
 const BOARD_ENDPOINT = "/api/kd/board/diary";
+const REFRESH_LEAD_MS = 15_000;
+
+// Use the JWT expiry only to schedule renewal. The server still validates the token.
+function needsRenewal(accessToken: string): boolean {
+  const payload = accessToken.split(".")[1];
+  if (!payload) {
+    return false;
+  }
+  try {
+    const decoded = atob(payload.replace(/-/g, "+").replace(/_/g, "/"));
+    const { exp } = JSON.parse(decoded);
+    return Number.isFinite(exp) && exp * 1000 <= Date.now() + REFRESH_LEAD_MS;
+  } catch {
+    // Unrecognised tokens can still use the 401 recovery path.
+    return false;
+  }
+}
 
 export type AuthenticatedBoardResponse = {
   data: KitchenDisplayResponse;
@@ -349,12 +366,14 @@ export async function fetchKitchenDisplay(
       signal: AbortSignal.timeout(25_000),
     });
   const currentSession = getLatestAuthSession(session);
-  let response = await requestBoard(currentSession);
-  let renewedSession: AuthSession | null =
-    currentSession !== session ? currentSession : null;
-  if (response.status === 401) {
-    renewedSession = await refreshSession(currentSession);
-    response = await requestBoard(renewedSession);
+  const renewBeforePolling = needsRenewal(currentSession.accessToken);
+  let boardSession = renewBeforePolling
+    ? await refreshSession(currentSession)
+    : currentSession;
+  let response = await requestBoard(boardSession);
+  if (response.status === 401 && !renewBeforePolling) {
+    boardSession = await refreshSession(boardSession);
+    response = await requestBoard(boardSession);
   }
 
   if (!response.ok) {
@@ -378,6 +397,8 @@ export async function fetchKitchenDisplay(
             accessToken: nextAccessToken,
             refreshToken: nextRefreshToken,
           }
-        : renewedSession,
+        : boardSession !== session
+          ? boardSession
+          : null,
   };
 }
