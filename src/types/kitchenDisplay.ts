@@ -34,7 +34,26 @@ export type TableCall = {
   calledAt: string;
 };
 
+export type DisplayTable = {
+  tableRef: string;
+  floor: string;
+  seats: number;
+  enabled: boolean;
+};
+
+export type PlannedSlot = {
+  tableRefs: string[];
+  covers: number;
+  startsAt: string;
+  endsAt: string;
+  needsReview: boolean;
+};
+
 export type BookingSegment = {
+  reservationName?: string | null;
+  seatedAt?: string;
+  seated?: boolean;
+  bookingKey?: string;
   id: string;
   /** All physical tables occupied by this reservation. */
   tableRefs?: string[];
@@ -60,6 +79,7 @@ export type LiveTableOverlay = {
   tableCalls: TableCall[];
   categorySummary: PrintCategorySummary[];
   hasBookingMatch: boolean;
+  bookingKey?: string | null;
 };
 
 export type ActiveOrderCard = {
@@ -69,6 +89,15 @@ export type ActiveOrderCard = {
   billRef: string;
   bookingName: string | null;
   partyName: string | null;
+  collectionAt?: string;
+  paidAt?: string;
+  stale?: boolean;
+  bookingKey?: string | null;
+  firstDrinkAt?: string;
+  lastDrinkAt?: string;
+  hasStarters?: boolean;
+  foodOrderedAt?: string | null;
+  barOnly?: boolean;
   createdAt: string;
   updatedAt: string;
   billPeriodClosedServiceChargeTotal: number;
@@ -103,6 +132,8 @@ export type DisplayWarning = {
 };
 
 export type KitchenDisplayResponse = {
+  tableInventory?: DisplayTable[];
+  plannedSlots?: PlannedSlot[];
   generatedAt: string;
   warnings: DisplayWarning[];
   bookingsStatus: DataStatus;

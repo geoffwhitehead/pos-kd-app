@@ -404,7 +404,7 @@ describe("KitchenDisplayScreen", () => {
     expect(screen.getByLabelText(/order details/i)).toBeInTheDocument();
   });
 
-  it("shows an out-of-hours overlay outside the service window", () => {
+  it("keeps a late service visible after midnight", () => {
     render(
       <KitchenDisplayScreen
         data={{
@@ -419,12 +419,7 @@ describe("KitchenDisplayScreen", () => {
       />,
     );
 
-    expect(
-      screen.getByText(
-        /outside service hours\. live updates resume at 10:00\./i,
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByTestId("service-window-overlay")).toBeInTheDocument();
+    expect(screen.queryByTestId("service-window-overlay")).not.toBeInTheDocument();
   });
 
   it("does not show the out-of-hours overlay during service hours", () => {

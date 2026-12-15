@@ -22,6 +22,51 @@ describe("useKitchenDisplayPolling", () => {
     vi.useRealTimers();
   });
 
+  it("retains only the configured layout when the FOH diary drops out", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-07-18T14:00:00Z"));
+    const tables = [
+      { tableRef: "5", floor: "Ground", seats: 2, enabled: true },
+    ];
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({
+          ...sampleApiBoard,
+          tables,
+          boardRows: [
+            {
+              tableRef: "5",
+              reservationName: "Taylor",
+              bookingTime: "2026-07-18T14:30:00Z",
+              departureTime: "2026-07-18T15:30:00Z",
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          ...sampleApiBoard,
+          freshness: { bookingsLastSuccessAt: null },
+        }),
+      );
+    vi.stubGlobal("fetch", load);
+    const { result } = renderHook(() =>
+      useKitchenDisplayPolling(
+        { accessToken: "abc", refreshToken: "def" },
+        { frontOfHouse: true },
+      ),
+    );
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(result.current.data?.tables[0].bookings[0].reservationName).toBe(
+      "Taylor",
+    );
+    await act(async () => vi.advanceTimersByTimeAsync(5000));
+    expect(result.current.data?.tableInventory).toEqual(tables);
+    expect(result.current.data?.bookingsStatus).toBe("unavailable");
+    expect(JSON.stringify(result.current.data)).not.toContain("Taylor");
+  });
+
   it("passes bearer and refresh headers to the board request", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-07-18T10:30:00+01:00"));
@@ -164,7 +209,7 @@ describe("useKitchenDisplayPolling", () => {
     expect(fetchMock).toHaveBeenCalledTimes(initialCallCount + 1);
   });
 
-  it("does not fetch during quiet hours between 23:00 and 10:00 service time", async () => {
+  it("checks for late service on startup then slows polling when empty", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-07-18T23:30:00+01:00"));
 
@@ -189,7 +234,7 @@ describe("useKitchenDisplayPolling", () => {
       await vi.advanceTimersByTimeAsync(15_000);
     });
 
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(result.current.isLoading).toBe(false);
   });
 
@@ -227,4 +272,69 @@ describe("useKitchenDisplayPolling", () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+});
+
+it("shares one FOH request, excludes tokens and takes over if the first display closes", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-07-18T10:30:00+01:00"));
+  const messages: unknown[] = [];
+  const listeners = new Set<Channel>();
+  class Channel {
+    onmessage?: (event: { data: unknown }) => void;
+    constructor(public name: string) {
+      listeners.add(this);
+    }
+    postMessage(data: unknown) {
+      messages.push(data);
+      for (const listener of listeners) {
+        if (listener !== this && listener.name === this.name) {
+          listener.onmessage?.({ data });
+        }
+      }
+    }
+    close() {
+      listeners.delete(this);
+    }
+  }
+  let busy = false;
+  const locks = {
+    async request(
+      _name: string,
+      _options: unknown,
+      run: (lock: object | null) => Promise<void>,
+    ) {
+      if (busy) {
+        return run(null);
+      }
+      busy = true;
+      await run({});
+      busy = false;
+    },
+  };
+  const fetchMock = vi.fn(async () => Response.json(sampleApiBoard));
+  vi.stubGlobal("fetch", fetchMock);
+  vi.stubGlobal("BroadcastChannel", Channel);
+  vi.stubGlobal("navigator", { locks });
+  const display = () =>
+    useKitchenDisplayPolling(
+      { accessToken: "secret", refreshToken: "pos2.venue.secret" },
+      { frontOfHouse: true },
+    );
+  try {
+    const first = renderHook(display);
+    const second = renderHook(display);
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(second.result.current.data).toEqual(first.result.current.data);
+    expect(second.result.current.data).not.toBeNull();
+    expect(JSON.stringify(messages)).not.toContain("secret");
+    first.unmount();
+    await act(async () => vi.advanceTimersByTimeAsync(5000));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    second.unmount();
+    expect(listeners.size).toBe(0);
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
 });

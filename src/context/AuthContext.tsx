@@ -1,6 +1,7 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type PropsWithChildren
@@ -30,6 +31,16 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [session, setSession] = useState<AuthSession | null>(initialSession);
   const status: AuthStatus =
     session == null ? "unauthenticated" : "authenticated";
+
+  useEffect(() => {
+    function syncPairing(event: StorageEvent) {
+      if (event.key === 'kd.auth.session' || event.key === null) {
+        setSession(loadStoredAuthSession());
+      }
+    }
+    window.addEventListener('storage', syncPairing);
+    return () => window.removeEventListener('storage', syncPairing);
+  }, []);
 
   async function signIn(params: SignInParams) {
     const nextSession = await signInRequest(params);

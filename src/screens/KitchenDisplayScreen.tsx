@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
+import { Settings, inWindow, serviceActive } from "../foh/displaySettings";
 import {
   BillCallFooter,
   type FooterBillCall,
@@ -13,7 +14,7 @@ import { getServiceStats } from "../lib/boardStats";
 import { formatServiceDate, formatShortTime } from "../lib/format";
 import { sortActiveOrders, sortServiceBoardRows } from "../lib/sort";
 import { mockBoardReviews } from "../mocks/googleReviews";
-import { getServiceDateString, isWithinServiceHours } from "../lib/time";
+import { getServiceDateString } from "../lib/time";
 import type { BoardReview } from "../types/googleReviews";
 import type {
   ActiveOrderCard,
@@ -48,7 +49,11 @@ function findSelectedOrder(
       ...data.activeOrders.inHouse,
       ...data.activeOrders.takeaway,
       ...data.activeOrders.unassigned,
-    ].find((order) => order.displayRef === selectedDisplayRef) ?? null
+    ].find((order) =>
+      order.serviceType === "takeaway"
+        ? "bill:" + order.billId === selectedDisplayRef
+        : order.displayRef === selectedDisplayRef,
+    ) ?? null
   );
 }
 
@@ -99,6 +104,11 @@ function inferOrderCovers(row: ServiceBoardRow | null, order: ActiveOrderCard) {
     const bookingEnd = new Date(booking.endsAt).getTime();
     const orderStart = new Date(order.createdAt).getTime();
 
+    if (booking.bookingKey || order.bookingKey !== undefined) {
+      return Boolean(
+        booking.bookingKey && booking.bookingKey === order.bookingKey,
+      );
+    }
     return bookingStart <= orderStart && bookingEnd >= orderStart;
   });
 
@@ -234,7 +244,10 @@ export function KitchenDisplayScreen({
       ),
     [data, retainedOrders],
   );
-  const isOutsideServiceWindow = !isWithinServiceHours(currentTime);
+  const settings = useContext(Settings);
+  const isOutsideServiceWindow =
+    !inWindow(new Date(currentTime), settings.start, settings.end) &&
+    !serviceActive(data, Date.parse(currentTime));
   const isStale =
     !isOutsideServiceWindow &&
     lastSuccessfulFetchAt != null &&
@@ -318,7 +331,8 @@ export function KitchenDisplayScreen({
               {stats.totalBookingsRemaining}
             </strong>
             <span className={styles.statMeta}>
-              Before {String(data?.timeline.endHour ?? 22).padStart(2, "0")}:00
+              Before{" "}
+              {String((data?.timeline.endHour ?? 22) % 24).padStart(2, "0")}:00
             </span>
           </div>
           <div className={styles.statCard}>
@@ -327,7 +341,8 @@ export function KitchenDisplayScreen({
               {stats.totalCoversRemaining}
             </strong>
             <span className={styles.statMeta}>
-              Before {String(data?.timeline.endHour ?? 22).padStart(2, "0")}:00
+              Before{" "}
+              {String((data?.timeline.endHour ?? 22) % 24).padStart(2, "0")}:00
             </span>
           </div>
           <div className={styles.statCard}>
@@ -377,7 +392,7 @@ export function KitchenDisplayScreen({
               role={isStale ? "status" : undefined}
             >
               {isOutsideServiceWindow
-                ? "Updates paused"
+                ? "Standby"
                 : lastSuccessfulFetchAt
                   ? `${isStale ? "Updates delayed · " : "Updated "}${formatShortTime(lastSuccessfulFetchAt)}`
                   : "Connecting…"}
@@ -500,7 +515,7 @@ export function KitchenDisplayScreen({
         >
           <div className={styles.serviceWindowOverlayCard}>
             <p className={styles.serviceWindowOverlayText}>
-              Outside service hours. Live updates resume at 10:00.
+              Standby · Monitoring for service
             </p>
           </div>
         </div>

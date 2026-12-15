@@ -1,13 +1,18 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { fetchKitchenDisplay } from "../api/fetchKitchenDisplay";
 import { AuthenticationError } from "../api/AuthenticationError";
-import { isWithinServiceHours } from "../lib/time";
+import { serviceActive, inWindow, defaults } from "../foh/displaySettings";
 import type { AuthSession } from "../types/auth";
 import type { KitchenDisplayResponse } from "../types/kitchenDisplay";
 
 const POLL_INTERVAL_MS = 5000;
 
+type BoardUpdate =
+  { data: KitchenDisplayResponse; at: string } | { error: string };
+
 type Options = {
+  frontOfHouse?: boolean;
+  settings?: typeof defaults;
   onSessionRefresh?: (session: AuthSession) => void;
   onAuthFailure?: () => void;
 };
@@ -16,7 +21,10 @@ export function useKitchenDisplayPolling(
   session: AuthSession | null,
   options: Options = {},
 ) {
+  const { start, end } = options.settings ?? defaults;
   const hasSession = session != null;
+  const frontOfHouse = options.frontOfHouse === true;
+  const pairing = session?.refreshToken.match(/^pos2\.([^.]+)\./)?.[1];
   const [data, setData] = useState<KitchenDisplayResponse | null>(null);
   const [isLoading, setIsLoading] = useState(hasSession);
   const [error, setError] = useState<string | null>(null);
@@ -38,29 +46,78 @@ export function useKitchenDisplayPolling(
   });
 
   useEffect(() => {
+    setData(null);
+    setLastSuccessfulFetchAt(null);
+    setError(null);
+    setIsLoading(hasSession);
     if (!hasSession) {
-      setData(null);
-      setLastSuccessfulFetchAt(null);
-      setIsLoading(false);
-      setError(null);
       return;
     }
-
     let cancelled = false;
     let inFlight = false;
+
+    // Only share FOH boards within a pairing. Never send credentials to other windows.
+    const channelName =
+      frontOfHouse && pairing ? "foh-board-v2-" + pairing : null;
+    const channel =
+      channelName && navigator.locks && typeof BroadcastChannel !== "undefined"
+        ? new BroadcastChannel(channelName)
+        : null;
+    let receivedAt = 0;
+    let active = false;
+
+    function apply(update: BoardUpdate) {
+      receivedAt = Date.now();
+      if ("error" in update) {
+        setError(update.error);
+      } else {
+        active = serviceActive(update.data, Date.now());
+        // Keep table positions through a diary outage, never cache names or party data separately.
+        setData((previous) =>
+          frontOfHouse &&
+          update.data.bookingsStatus !== "ok" &&
+          previous?.tableInventory
+            ? { ...update.data, tableInventory: previous.tableInventory }
+            : update.data,
+        );
+        setLastSuccessfulFetchAt(update.at);
+        setError(null);
+      }
+      setIsLoading(false);
+    }
+
+    if (channel) {
+      channel.onmessage = (event: MessageEvent<BoardUpdate>) =>
+        apply(event.data);
+    }
+
+    function publish(update: BoardUpdate) {
+      apply(update);
+      channel?.postMessage(update);
+    }
 
     async function load() {
       const currentSession = sessionRef.current;
 
-      if (inFlight) return;
-      if (currentSession == null || !isWithinServiceHours(new Date())) {
+      if (inFlight) {
+        return;
+      }
+      if (
+        currentSession == null ||
+        (!inWindow(new Date(), start, end) &&
+          !active &&
+          Date.now() - receivedAt < 60000)
+      ) {
         setIsLoading(false);
         return;
       }
 
       inFlight = true;
       try {
-        const response = await fetchKitchenDisplay(currentSession);
+        const response = await fetchKitchenDisplay(
+          currentSession,
+          frontOfHouse,
+        );
 
         if (cancelled) {
           return;
@@ -71,9 +128,7 @@ export function useKitchenDisplayPolling(
           notifySessionRefresh(response.nextSession);
         }
 
-        setData(response.data);
-        setLastSuccessfulFetchAt(new Date().toISOString());
-        setError(null);
+        publish({ data: response.data, at: new Date().toISOString() });
       } catch (caught) {
         if (cancelled) {
           return;
@@ -82,7 +137,7 @@ export function useKitchenDisplayPolling(
         const message =
           caught instanceof Error ? caught.message : "Unknown error";
 
-        setError(message);
+        publish({ error: message });
 
         if (caught instanceof AuthenticationError) {
           notifyAuthFailure();
@@ -95,28 +150,44 @@ export function useKitchenDisplayPolling(
       }
     }
 
-    void load();
-    const resume = () => {
-      void load();
-    };
+    // Elect per request so closing, suspending or reloading a window releases leadership.
+    function resume() {
+      if (!channel) {
+        void load();
+        return;
+      }
+      void navigator.locks.request(
+        channel.name,
+        { ifAvailable: true },
+        async (lock) => {
+          if (
+            lock &&
+            !cancelled &&
+            Date.now() - receivedAt >= POLL_INTERVAL_MS - 250
+          ) {
+            await load();
+          }
+        },
+      );
+    }
+    resume();
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") resume();
     };
     window.addEventListener("online", resume);
     window.addEventListener("pageshow", resume);
     document.addEventListener("visibilitychange", onVisibilityChange);
-    const timer = window.setInterval(() => {
-      void load();
-    }, POLL_INTERVAL_MS);
+    const timer = window.setInterval(resume, channel ? 1000 : POLL_INTERVAL_MS);
 
     return () => {
       cancelled = true;
+      channel?.close();
       window.clearInterval(timer);
       window.removeEventListener("online", resume);
       window.removeEventListener("pageshow", resume);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [hasSession]);
+  }, [hasSession, frontOfHouse, pairing, start, end]);
 
   return { data, isLoading, error, lastSuccessfulFetchAt };
 }

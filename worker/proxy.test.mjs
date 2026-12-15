@@ -34,6 +34,23 @@ describe("kitchen API proxy", () => {
     expect(options.headers.has("x-organization-id")).toBe(false);
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
+  it("restricts display heartbeats to status fields and keeps management private", async () => {
+    const upstream = vi.fn().mockResolvedValue(Response.json({ view: "orders" }));
+    const status = { slot: "orders", view: "orders", version: "bundle.js", lastUpdate: null };
+    await proxyApi(request("/api/kd/screen", {
+      method: "POST",
+      body: JSON.stringify({ ...status, settings: { target: 20 }, reload: 5 }),
+    }), env, upstream);
+    expect(JSON.parse(upstream.mock.calls[0][1].body)).toEqual(status);
+    expect((await proxyApi(request("/api/displays"), env, upstream)).status).toBe(404);
+    expect((await proxyApi(request("/api/kd/performance"), env, upstream)).status).toBe(200);
+  });
+  it.each(["/api/kd/board/foh", "/api/table-plans"])("allows read-only access to %s", async (path) => {
+    const upstream = vi.fn().mockResolvedValue(Response.json({}));
+    expect((await proxyApi(request(path), env, upstream)).status).toBe(200);
+    expect((await proxyApi(request(path, { method: "PUT" }), env, upstream)).status).toBe(404);
+    expect(upstream).toHaveBeenCalledTimes(1);
+  });
   it("pins pairing to the configured restaurant", async () => {
     const upstream = vi
       .fn()
@@ -110,4 +127,15 @@ it("rejects the retired ResOS endpoint", async () => {
     404,
   );
   expect(upstream).not.toHaveBeenCalled();
+});
+
+it('only forwards the fixed new-order estimate and read-only reviews', async () => {
+  const upstream = vi.fn(async () => Response.json({}));
+  const path = '/api/kd/collection-recommendation';
+  await proxyApi(request(path, {method:'POST', body:JSON.stringify({billId:'real-cheque'})}),env,upstream);
+  const [[url,options]] = upstream.mock.calls;
+  expect(url.pathname).toBe(path);
+  expect(JSON.parse(options.body)).toEqual({billId:'foh-display-estimate',order:{starters:2,mains:2,other:0}});
+  expect((await proxyApi(request('/api/kd/reviews'),env,upstream)).status).toBe(200);
+  expect((await proxyApi(request('/api/kd/reviews',{method:'POST'}),env,upstream)).status).toBe(404);
 });

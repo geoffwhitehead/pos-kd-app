@@ -71,11 +71,17 @@ export function OrderLane({ title, orders, currentTime, onSelect }: Props) {
               <div style={compactGridStyle}>
                 {current.map((order) => (
                   <OrderCard
-                    key={`${order.serviceType}-${order.displayRef}`}
+                    key={order.billId}
                     order={order}
                     currentTime={currentTime}
                     size="default"
-                    onPress={() => onSelect(order.displayRef)}
+                    onPress={() =>
+                      onSelect(
+                        order.serviceType === "takeaway"
+                          ? "bill:" + order.billId
+                          : order.displayRef,
+                      )
+                    }
                   />
                 ))}
               </div>
@@ -112,11 +118,17 @@ export function OrderLane({ title, orders, currentTime, onSelect }: Props) {
             >
               {(shouldSplitIntoRail ? aged : orders).map((order) => (
                 <OrderCard
-                  key={`${order.serviceType}-${order.displayRef}`}
+                  key={order.billId}
                   order={order}
                   currentTime={currentTime}
                   size={shouldSplitIntoRail ? "compact" : "default"}
-                  onPress={() => onSelect(order.displayRef)}
+                  onPress={() =>
+                    onSelect(
+                      order.serviceType === "takeaway"
+                        ? "bill:" + order.billId
+                        : order.displayRef,
+                    )
+                  }
                 />
               ))}
             </div>

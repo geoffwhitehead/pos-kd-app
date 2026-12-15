@@ -1,6 +1,4 @@
 export const SERVICE_TIME_ZONE = "Europe/London";
-export const SERVICE_HOURS_START = 10;
-export const SERVICE_HOURS_END = 23;
 
 type ZonedParts = {
   year: number;
@@ -19,10 +17,13 @@ const zonedDateFormatter = new Intl.DateTimeFormat("en-GB", {
   hour: "2-digit",
   minute: "2-digit",
   second: "2-digit",
-  hourCycle: "h23"
+  hourCycle: "h23",
 });
 
-function getPart(parts: Intl.DateTimeFormatPart[], type: Intl.DateTimeFormatPartTypes) {
+function getPart(
+  parts: Intl.DateTimeFormatPart[],
+  type: Intl.DateTimeFormatPartTypes,
+) {
   return Number(parts.find((part) => part.type === type)?.value ?? "0");
 }
 
@@ -36,7 +37,7 @@ export function getZonedParts(value: string | Date): ZonedParts {
     day: getPart(parts, "day"),
     hour: getPart(parts, "hour"),
     minute: getPart(parts, "minute"),
-    second: getPart(parts, "second")
+    second: getPart(parts, "second"),
   };
 }
 
@@ -48,15 +49,35 @@ export function getServiceDateString(value: string | Date) {
 
 function getTimeZoneOffsetMs(date: Date) {
   const parts = getZonedParts(date);
-  const asUtc = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
+  const asUtc = Date.UTC(
+    parts.year,
+    parts.month - 1,
+    parts.day,
+    parts.hour,
+    parts.minute,
+    parts.second,
+  );
 
   return asUtc - date.getTime();
 }
 
-export function localTimeOnServiceDateToIso(serviceDate: string, hour: number, minute = 0) {
+export function localTimeOnServiceDateToIso(
+  serviceDate: string,
+  hour: number,
+  minute = 0,
+) {
   const [year, month, day] = serviceDate.split("-").map(Number);
-  const provisionalUtcMs = Date.UTC(year, (month ?? 1) - 1, day ?? 1, hour, minute, 0, 0);
-  const firstPass = provisionalUtcMs - getTimeZoneOffsetMs(new Date(provisionalUtcMs));
+  const provisionalUtcMs = Date.UTC(
+    year,
+    (month ?? 1) - 1,
+    day ?? 1,
+    hour,
+    minute,
+    0,
+    0,
+  );
+  const firstPass =
+    provisionalUtcMs - getTimeZoneOffsetMs(new Date(provisionalUtcMs));
   const corrected = provisionalUtcMs - getTimeZoneOffsetMs(new Date(firstPass));
 
   return new Date(corrected).toISOString();
@@ -80,8 +101,11 @@ export function getServiceHour(value: string | Date) {
   return getZonedParts(value).hour;
 }
 
-export function isWithinServiceHours(value: string | Date) {
-  const hour = getServiceHour(value);
-
-  return hour >= SERVICE_HOURS_START && hour < SERVICE_HOURS_END;
+// A late service belongs to the previous evening until 04:00 London time.
+export function tradingDay(value: string | Date) {
+  const date = new Date(value);
+  if (getZonedParts(date).hour < 4) {
+    date.setUTCHours(date.getUTCHours() - 6);
+  }
+  return getServiceDateString(date);
 }

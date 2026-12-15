@@ -2,18 +2,24 @@ import { useState } from "react";
 import styles from "./LoginScreen.module.css";
 
 type Props = {
+  title?: string;
   isLoading: boolean;
   error: string | null;
   onSubmit: (params: { code: string }) => Promise<void>;
 };
 
-export function LoginScreen({ isLoading, error, onSubmit }: Props) {
+export function LoginScreen({
+  title = "Kitchen Display",
+  isLoading,
+  error,
+  onSubmit,
+}: Props) {
   const [code, setCode] = useState("");
 
   return (
     <main className={styles.screen}>
       <section className={styles.card}>
-        <h1>Kitchen Display</h1>
+        <h1>{title}</h1>
         <p>
           Generate a device pairing code in backoffice to connect this display.
           It will stay connected until you revoke it.

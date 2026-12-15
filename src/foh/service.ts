@@ -1,0 +1,180 @@
+import type {
+  ActiveOrderCard,
+  BookingSegment,
+  KitchenDisplayResponse,
+} from '../types/kitchenDisplay';
+import { tradingDay } from '../lib/time';
+import { sortServiceBoardRows } from '../lib/sort';
+
+export const minute = 60000;
+
+export function age(time: string, now: number) {
+  return Math.max(0, Math.floor((now - Date.parse(time)) / minute)) + 'm';
+}
+
+export function countdown(time: string, now: number) {
+  const diff = Date.parse(time) - now;
+  const minutes = Math.trunc(diff / minute);
+  if (minutes < 0) {
+    return Math.abs(minutes) + 'm late';
+  }
+  return minutes ? 'in ' + minutes + 'm' : 'Now';
+}
+
+export function orderStatus(order: ActiveOrderCard) {
+  if (order.status === 'called') {
+    return 'Called';
+  }
+  if (order.status === 'food_ordered') {
+    return 'Food ordered';
+  }
+  return order.barOnly ? 'Drinks only' : 'Open';
+}
+
+export function covers(bookings: BookingSegment[]) {
+  return bookings.reduce((total, booking) => total + (booking.covers ?? 0), 0);
+}
+
+function collectionTime(order: ActiveOrderCard) {
+  return order.collectionAt ? Date.parse(order.collectionAt) : Infinity;
+}
+
+export function serviceSummary(data: KitchenDisplayResponse, now: number) {
+  const date = tradingDay(new Date(now));
+  const bookingsAvailable = data.bookingsStatus === 'ok';
+  const inHouse = [...data.activeOrders.inHouse].sort(
+    (left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt)
+  );
+  const takeaway = [...data.activeOrders.takeaway].sort(
+    (left, right) =>
+      collectionTime(left) - collectionTime(right) ||
+      Date.parse(left.createdAt) - Date.parse(right.createdAt)
+  );
+  const calls = inHouse
+    .flatMap((order) => order.tableCalls)
+    .sort((left, right) => Date.parse(right.calledAt) - Date.parse(left.calledAt));
+  const orders = new Map(inHouse.map((order) => [order.displayRef, order]));
+  const linked = new Set(inHouse.map((order) => order.bookingKey).filter(Boolean));
+  const parties = new Map<string, BookingSegment>();
+  const inventory = data.tableInventory ?? [];
+  const configured = new Set(inventory.map((table) => table.tableRef));
+  const lookup = new Map(data.tables.map((row) => [row.tableRef, row]));
+  const extras = new Set(
+    [...lookup.keys(), ...orders.keys()].filter((ref) => !configured.has(ref))
+  );
+  const fallback = sortServiceBoardRows(
+    [...extras].map(
+      (ref) =>
+        lookup.get(ref) ?? {
+          displayRef: ref,
+          tableRef: ref,
+          bookings: [],
+          floor: 'Service Floor',
+          liveOverlay: null,
+        }
+    )
+  ).map((row) => ({ tableRef: row.tableRef, floor: row.floor, seats: null, enabled: true }));
+  const rows = [...inventory, ...fallback].map(({ tableRef, floor, seats, enabled }) => {
+    const row = lookup.get(tableRef);
+    const bookings = bookingsAvailable
+      ? (row?.bookings ?? []).filter((booking) => tradingDay(booking.startsAt) === date)
+      : [];
+    for (const booking of bookings) {
+      parties.set(booking.id, booking);
+    }
+    const order = orders.get(tableRef);
+    const planned = bookingsAvailable
+      ? (data.plannedSlots ?? []).filter(
+          (slot) =>
+            slot.tableRefs.includes(tableRef) &&
+            tradingDay(slot.startsAt) === date &&
+            Date.parse(slot.endsAt) > now
+        )
+      : [];
+    const seatedRows = bookings.filter(
+      (booking) => booking.seated || (booking.bookingKey && linked.has(booking.bookingKey))
+    );
+    const seated =
+      seatedRows.find(
+        (booking) => booking.bookingKey && booking.bookingKey === order?.bookingKey
+      ) ?? (seatedRows.length === 1 ? seatedRows[0] : undefined);
+    const expected = bookings.filter(
+      (booking) => !seatedRows.includes(booking) && Date.parse(booking.endsAt) > now
+    );
+    const next = expected[0];
+    const due = expected.find((booking) => Date.parse(booking.startsAt) < now);
+    const conflict =
+      seatedRows.length > 1 ||
+      Boolean(order?.bookingKey && seated?.bookingKey !== order.bookingKey) ||
+      Boolean(order && seated?.bookingKey && !order.bookingKey);
+    const turn = seated ? Date.parse(seated.endsAt) : Infinity;
+    const needed = next && (order || seated) ? Date.parse(next.startsAt) : Infinity;
+    return {
+      ref: tableRef,
+      floor,
+      seats,
+      enabled,
+      bookings,
+      planned,
+      joinedOrder: seated?.bookingKey
+        ? inHouse.find((candidate) => candidate.bookingKey === seated.bookingKey)
+        : undefined,
+      order,
+      seated,
+      next,
+      due,
+      conflict,
+      deadline: Math.min(turn, needed),
+    };
+  });
+  // Keep POS-only references visible without pushing configured cells out of place.
+  const tables = inventory.length ? rows.slice(0, inventory.length) : rows;
+  const unmapped = inventory.length
+    ? rows.slice(inventory.length).filter((row) => row.order || row.seated || row.next)
+    : [];
+  const byFloor = new Map<string, typeof tables>();
+  for (const row of tables) {
+    const floor = byFloor.get(row.floor) ?? [];
+    floor.push(row);
+    byFloor.set(row.floor, floor);
+  }
+  const floors = Array.from(byFloor, ([name, rows]) => ({ name, rows }));
+  const arrivals = [...parties.values()]
+    .filter(
+      (booking) =>
+        !booking.seated &&
+        !(booking.bookingKey && linked.has(booking.bookingKey)) &&
+        Date.parse(booking.endsAt) > now
+    )
+    .sort((left, right) => Date.parse(left.startsAt) - Date.parse(right.startsAt));
+  const within = (minutes: number) =>
+    arrivals.filter(
+      (booking) =>
+        Date.parse(booking.startsAt) >= now && Date.parse(booking.startsAt) < now + minutes * minute
+    );
+  const categories = new Map<string, number>();
+  for (const order of [...inHouse, ...takeaway]) {
+    for (const group of order.categorySummary) {
+      categories.set(group.label, (categories.get(group.label) ?? 0) + group.count);
+    }
+  }
+  return {
+    bookingsAvailable,
+    floors,
+    unmapped,
+    tables,
+    inHouse,
+    takeaway,
+    arrivals,
+    late: arrivals.filter((booking) => Date.parse(booking.startsAt) < now),
+    calls,
+    within,
+    turns: rows
+      .filter((row) => row.deadline <= now + 15 * minute)
+      .sort((left, right) => left.deadline - right.deadline),
+    overdue: takeaway.filter((order) => collectionTime(order) <= now),
+    categories: [...categories].sort((left, right) => right[1] - left[1]),
+  };
+}
+
+export type Summary = ReturnType<typeof serviceSummary>;

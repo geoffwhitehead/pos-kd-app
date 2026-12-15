@@ -1,6 +1,12 @@
 import { observeHttp, operationFor, writeObservation } from "./observability.mjs";
 const routes = new Set([
   "GET /api/kd/board/diary",
+  "GET /api/kd/board/foh",
+  "GET /api/table-plans",
+  "GET /api/kd/reviews",
+  "GET /api/kd/performance",
+  "POST /api/kd/screen",
+  "POST /api/kd/collection-recommendation",
   "POST /api/security/pair",
   "PUT /api/auth/refresh-tokens",
 ]);
@@ -70,6 +76,23 @@ export async function proxyApi(request, env, upstreamFetch = fetch, requestId = 
       expectedOrganizationId: env.ORGANIZATION_ID,
     });
     headers.set("Content-Type", "application/json");
+  }
+  if (url.pathname === "/api/kd/collection-recommendation") {
+    // A display can only estimate a new order. It cannot change existing demand.
+    body = JSON.stringify({
+      billId: "foh-display-estimate",
+      order: { starters: 2, mains: 2, other: 0 },
+    });
+    headers.set("Content-Type", "application/json");
+  }
+  if (url.pathname === "/api/kd/screen") {
+    try {
+      const {slot, view, version, lastUpdate} = await request.json();
+      body = JSON.stringify({slot, view, version, lastUpdate});
+      headers.set("Content-Type","application/json");
+    } catch {
+      return failure(400,"Invalid screen status.");
+    }
   }
   let upstream;
   try {

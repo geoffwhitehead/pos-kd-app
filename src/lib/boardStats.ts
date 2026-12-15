@@ -92,7 +92,12 @@ function getRemainingBookingTotals(
         (bookingTotals, booking) => {
           const startsAt = new Date(booking.startsAt).getTime();
 
-          if (!Number.isFinite(startsAt) || startsAt < now || startsAt >= end) {
+          if (
+            booking.seated ||
+            !Number.isFinite(startsAt) ||
+            startsAt < now ||
+            startsAt >= end
+          ) {
             return bookingTotals;
           }
 
@@ -258,8 +263,14 @@ export function getServiceStats(
             new Date(booking.startsAt).getTime() <
               new Date(row.liveOverlay!.endsAt).getTime();
 
-          if (!overlapsOverlay || orderingBookings.has(booking.id))
-            return covers;
+          const matches =
+            booking.bookingKey || row.liveOverlay!.bookingKey !== undefined
+              ? Boolean(
+                  booking.bookingKey &&
+                  booking.bookingKey === row.liveOverlay!.bookingKey,
+                )
+              : overlapsOverlay;
+          if (!matches || orderingBookings.has(booking.id)) return covers;
           orderingBookings.add(booking.id);
           return covers + (booking.covers ?? 0);
         },

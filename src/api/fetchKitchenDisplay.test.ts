@@ -220,7 +220,7 @@ describe("fetchKitchenDisplay", () => {
       },
     ]);
     expect(response.data.activeOrders.unassigned).toEqual([]);
-    expect(response.data.timeline.startHour).toBe(12);
+    expect(response.data.timeline.startHour).toBe(11); // Live London hour, before midday.
     expect(response.data.timeline.endHour).toBe(22);
   });
 

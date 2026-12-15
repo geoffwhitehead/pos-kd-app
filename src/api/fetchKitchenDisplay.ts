@@ -1,3 +1,4 @@
+import { getServiceHour, tradingDay, getServiceDateString } from "../lib/time";
 import { buildApiUrl, getApiBaseUrl } from "../config/api";
 import { refreshSession } from "./refreshSession";
 import { getLatestAuthSession } from "../lib/authStorage";
@@ -44,12 +45,16 @@ export type AuthenticatedBoardResponse = {
 };
 
 type ApiBoardRow = {
+  reservationName?: string | null;
+  seatedAt?: string;
   tableRef: string;
   tableRefs?: string[];
   bookingTime: string;
   departureTime: string;
   covers: number | null;
   state: string;
+  seated?: boolean;
+  bookingKey?: string;
   hasOpenBill: boolean;
 };
 
@@ -81,6 +86,11 @@ type ApiOrder = {
   displayRef: string;
   serviceType: "dine_in" | "takeaway";
   billCreatedAt?: string;
+  collectionAt?: string;
+  paidAt?: string;
+  bookingKey?: string | null;
+  stale?: boolean;
+  takeawayName?: string;
   billPeriodClosedServiceChargeTotal?: number;
   updatedAt: string;
   hasOpenBill: boolean;
@@ -93,7 +103,10 @@ type ApiOrder = {
 };
 
 type ApiKitchenDisplayResponse = {
+  tables?: KitchenDisplayResponse["tableInventory"];
+  plannedSlots?: KitchenDisplayResponse["plannedSlots"];
   source: "diary";
+  ordersStale?: boolean;
   warnings: string[];
   freshness: {
     bookingsLastSuccessAt: string | null;
@@ -178,18 +191,30 @@ function toWarning(code: string): DisplayWarning {
 }
 
 function getTableRefs(row: ApiBoardRow): string[] {
-  return [...new Set([row.tableRef, ...(row.tableRefs ?? [])])].sort();
+  return [...new Set([row.tableRef, ...(row.tableRefs ?? [])])].sort(
+    (left, right) => left.localeCompare(right, "en", { numeric: true }),
+  );
 }
 
-function toBookingSegment(row: ApiBoardRow): BookingSegment {
+function toBookingSegment(
+  row: ApiBoardRow,
+  frontOfHouse = false,
+): BookingSegment {
   if (!Number.isFinite(Date.parse(row.departureTime))) {
     throw new Error("Booking departure time is missing or invalid");
   }
   return {
-    id: `${JSON.stringify(getTableRefs(row))}-${row.bookingTime}`,
+    id:
+      row.bookingKey ??
+      `${JSON.stringify(getTableRefs(row))}-${row.bookingTime}`,
+    bookingKey: row.bookingKey,
+    ...(frontOfHouse
+      ? { reservationName: row.reservationName, seatedAt: row.seatedAt }
+      : {}),
     tableRefs: getTableRefs(row),
     label: getTableRefs(row).join(" + "),
     covers: row.covers,
+    seated: row.seated === true,
     startsAt: row.bookingTime,
     endsAt: row.departureTime,
   };
@@ -225,17 +250,31 @@ function toLiveOverlay(order: ApiOrder, nowIso: string): LiveTableOverlay {
     calledAt,
     tableCalls: toTableCalls(order),
     categorySummary: summarizeCategories(kitchenItems),
-    hasBookingMatch: false,
+    hasBookingMatch: Boolean(order.bookingKey),
+    bookingKey: order.bookingKey,
   };
 }
 
-function toActiveOrderCard(order: ApiOrder): ActiveOrderCard {
-  const foodOrderedAt = getFirstKitchenItemTime(toKitchenItems(order.items));
+function drinkTimes(items: ApiKitchenItem[]) {
+  const dates = items
+    .filter((item) => item.printerGroup?.name === "Bar")
+    .map((item) => item.addedAt)
+    .filter((at): at is string => !!at && Number.isFinite(Date.parse(at)))
+    .sort((a, b) => Date.parse(a) - Date.parse(b));
+  return { firstDrinkAt: dates[0], lastDrinkAt: dates.at(-1) };
+}
+
+function toActiveOrderCard(
+  order: ApiOrder,
+  frontOfHouse: boolean,
+): ActiveOrderCard {
+  const kitchenItems = filterKitchenItems(order.items);
+  const foodOrderedAt = getFirstKitchenItemTime(toKitchenItems(kitchenItems));
   const calledAt = getFirstBillCallTime(order.billCallLogs);
   const status: LiveTableStatus =
     calledAt != null
       ? "called"
-      : foodOrderedAt != null
+      : foodOrderedAt != null || (frontOfHouse && kitchenItems.length > 0)
         ? "food_ordered"
         : "active";
 
@@ -245,7 +284,36 @@ function toActiveOrderCard(order: ApiOrder): ActiveOrderCard {
     billId: order.billId,
     billRef: order.billRef,
     bookingName: null,
-    partyName: null,
+    paidAt: order.paidAt,
+    stale: order.stale,
+    bookingKey: order.bookingKey,
+    partyName:
+      frontOfHouse && order.serviceType === "takeaway"
+        ? (order.takeawayName ?? null)
+        : null,
+    ...(frontOfHouse
+      ? {
+          foodOrderedAt,
+          ...drinkTimes(order.items),
+          hasStarters: kitchenItems.some((item) =>
+            /\b(starters?|appeti[sz]ers?)\b/i.test(
+              [
+                item.printCategory?.name,
+                item.printCategory?.shortName,
+                item.groupLabel,
+              ].join(" "),
+            ),
+          ),
+          barOnly:
+            order.items.length > 0 &&
+            order.items.every((item) => item.printerGroup?.name === "Bar"),
+          collectionAt:
+            order.collectionAt &&
+            Number.isFinite(Date.parse(order.collectionAt))
+              ? order.collectionAt
+              : undefined,
+        }
+      : {}),
     createdAt: order.billCreatedAt ?? order.updatedAt,
     updatedAt: order.updatedAt,
     billPeriodClosedServiceChargeTotal:
@@ -259,11 +327,33 @@ function toActiveOrderCard(order: ApiOrder): ActiveOrderCard {
 
 function normalizeKitchenDisplayResponse(
   payload: ApiKitchenDisplayResponse,
+  frontOfHouse: boolean,
 ): KitchenDisplayResponse {
   if (payload.source !== "diary") {
     throw new Error("Expected bookings-api kitchen board");
   }
+  // Older tills send kitchen messages and genuine table calls in the same array.
+  for (const order of [
+    ...payload.activeOrders.inHouse,
+    ...payload.activeOrders.takeaway,
+  ]) {
+    order.billCallLogs = order.billCallLogs?.filter(
+      (log) => !log.printMessage?.trim(),
+    );
+  }
   const now = new Date().toISOString();
+  const serviceDay = tradingDay(now);
+  const departures = payload.boardRows
+    .filter((row) => tradingDay(row.bookingTime) === serviceDay)
+    .map(
+      (row) =>
+        getServiceHour(row.departureTime) +
+        (getServiceDateString(row.departureTime) === getServiceDateString(now)
+          ? 0
+          : Date.parse(row.departureTime) > Date.parse(now)
+            ? 24
+            : -24),
+    );
   const bookingsUnavailable = payload.freshness.bookingsLastSuccessAt == null;
 
   const bookingRowsByTable = payload.boardRows.reduce<
@@ -289,19 +379,16 @@ function normalizeKitchenDisplayResponse(
     }
   }
 
-  const kitchenInHouseOrders = payload.activeOrders.inHouse
-    .map((order) => ({
-      ...order,
-      items: filterKitchenItems(order.items),
-    }))
-    .filter((order) => order.items.length > 0);
-
-  const kitchenTakeawayOrders = payload.activeOrders.takeaway
-    .map((order) => ({
-      ...order,
-      items: filterKitchenItems(order.items),
-    }))
-    .filter((order) => order.items.length > 0);
+  function displayOrders(orders: ApiOrder[]) {
+    return orders
+      .map((order) =>
+        frontOfHouse
+          ? order
+          : { ...order, items: filterKitchenItems(order.items) },
+      )
+      .filter((order) => order.items.length > 0)
+      .map((order) => toActiveOrderCard(order, frontOfHouse));
+  }
 
   const tables: ServiceBoardRow[] = [...bookingRowsByTable.entries()].map(
     ([tableRef, rows]) => {
@@ -316,7 +403,7 @@ function normalizeKitchenDisplayResponse(
         displayRef: tableRef,
         tableRef,
         floor: "Service Floor",
-        bookings: sortedRows.map(toBookingSegment),
+        bookings: sortedRows.map((row) => toBookingSegment(row, frontOfHouse)),
         liveOverlay:
           matchingOrder == null ? null : toLiveOverlay(matchingOrder, now),
       };
@@ -325,29 +412,46 @@ function normalizeKitchenDisplayResponse(
 
   return {
     generatedAt: now,
-    warnings: bookingsUnavailable
-      ? [
-          {
-            code: "BOOKINGS_UNAVAILABLE",
-            message: "Bookings data is unavailable.",
-          },
-        ]
-      : payload.warnings.map(toWarning),
+    ...(frontOfHouse
+      ? { tableInventory: payload.tables, plannedSlots: payload.plannedSlots }
+      : {}),
+    warnings: [
+      ...(payload.ordersStale
+        ? [
+            {
+              code: "LIVE_ORDERS_STALE" as const,
+              message: "Till confirmation overdue. Check flagged cheques.",
+            },
+          ]
+        : []),
+      ...(bookingsUnavailable
+        ? [
+            {
+              code: "BOOKINGS_UNAVAILABLE" as const,
+              message: "Bookings data is unavailable.",
+            },
+          ]
+        : payload.warnings.map(toWarning)),
+    ],
     bookingsStatus: bookingsUnavailable
       ? "unavailable"
       : payload.warnings.includes("BOOKINGS_STALE")
         ? "stale"
         : "ok",
-    liveOrdersStatus: "ok",
+    liveOrdersStatus: payload.ordersStale ? "stale" : "ok",
     timeline: {
-      startHour: 12,
-      endHour: 22,
+      startHour: getServiceHour(now),
+      endHour: Math.max(
+        getServiceHour(now) < 4 ? 4 : 22,
+        getServiceHour(now) + 2,
+        ...departures.map((hour) => hour + 1),
+      ),
       now,
     },
     tables,
     activeOrders: {
-      inHouse: kitchenInHouseOrders.map((order) => toActiveOrderCard(order)),
-      takeaway: kitchenTakeawayOrders.map((order) => toActiveOrderCard(order)),
+      inHouse: displayOrders(payload.activeOrders.inHouse),
+      takeaway: displayOrders(payload.activeOrders.takeaway),
       unassigned: [],
     },
   };
@@ -355,16 +459,23 @@ function normalizeKitchenDisplayResponse(
 
 export async function fetchKitchenDisplay(
   session: AuthSession,
+  frontOfHouse = false,
 ): Promise<AuthenticatedBoardResponse> {
   const requestBoard = (tokens: AuthSession) =>
-    fetch(buildApiUrl(getApiBaseUrl(), BOARD_ENDPOINT), {
-      headers: {
-        Authorization: `Bearer ${tokens.accessToken}`,
-        "x-refresh-token": tokens.refreshToken,
-        "X-Kitchen-Request": "1",
+    fetch(
+      buildApiUrl(
+        getApiBaseUrl(),
+        frontOfHouse ? "/api/kd/board/foh" : BOARD_ENDPOINT,
+      ),
+      {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+          "x-refresh-token": tokens.refreshToken,
+          "X-Kitchen-Request": "1",
+        },
+        signal: AbortSignal.timeout(25_000),
       },
-      signal: AbortSignal.timeout(25_000),
-    });
+    );
   const currentSession = getLatestAuthSession(session);
   const renewBeforePolling = needsRenewal(currentSession.accessToken);
   let boardSession = renewBeforePolling
@@ -390,6 +501,7 @@ export async function fetchKitchenDisplay(
   return {
     data: normalizeKitchenDisplayResponse(
       (await response.json()) as ApiKitchenDisplayResponse,
+      frontOfHouse,
     ),
     nextSession:
       nextAccessToken != null && nextRefreshToken != null
