@@ -60,10 +60,6 @@ export function OrderDetailDrawer({
             }}
           >
             {order.displayRef}
-            {order.paidAt ? (
-              <small> · Paid · {order.billId.slice(-5)}</small>
-            ) : null}
-            {order.stale ? <small> · Check till</small> : null}
           </h2>
           {isCalled ? (
             <>

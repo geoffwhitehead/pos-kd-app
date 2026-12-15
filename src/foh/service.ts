@@ -14,7 +14,7 @@ export function age(time: string, now: number) {
 
 export function countdown(time: string, now: number) {
   const diff = Date.parse(time) - now;
-  const minutes = Math.trunc(diff / minute);
+  const minutes = Math.ceil(diff / minute);
   if (minutes < 0) {
     return Math.abs(minutes) + 'm late';
   }
@@ -108,7 +108,10 @@ export function serviceSummary(data: KitchenDisplayResponse, now: number) {
       Boolean(order?.bookingKey && seated?.bookingKey !== order.bookingKey) ||
       Boolean(order && seated?.bookingKey && !order.bookingKey);
     const turn = seated ? Date.parse(seated.endsAt) : Infinity;
-    const needed = next && (order || seated) ? Date.parse(next.startsAt) : Infinity;
+    const occupied = Boolean(order || seated);
+    const needed = next && occupied ? Date.parse(next.startsAt) : Infinity;
+    const tight = Number.isFinite(needed) && Number.isFinite(turn) && needed - turn < 10 * minute;
+    const requiresTable = needed <= now + 15 * minute || (tight && needed <= now + 30 * minute);
     return {
       ref: tableRef,
       floor,
@@ -124,7 +127,13 @@ export function serviceSummary(data: KitchenDisplayResponse, now: number) {
       next,
       due,
       conflict,
+      occupied,
+      needed,
+      turn,
+      tight,
+      requiresTable,
       deadline: Math.min(turn, needed),
+      actionAt: requiresTable ? needed : turn,
     };
   });
   // Keep POS-only references visible without pushing configured cells out of place.
@@ -138,7 +147,12 @@ export function serviceSummary(data: KitchenDisplayResponse, now: number) {
     floor.push(row);
     byFloor.set(row.floor, floor);
   }
-  const floors = Array.from(byFloor, ([name, rows]) => ({ name, rows }));
+  const floors = Array.from(byFloor, ([name, rows]) => ({
+    name,
+    rows,
+    occupied: rows.filter((row) => row.occupied).length,
+    enabled: rows.filter((row) => row.enabled || row.occupied).length,
+  }));
   const arrivals = [...parties.values()]
     .filter(
       (booking) =>
@@ -152,28 +166,27 @@ export function serviceSummary(data: KitchenDisplayResponse, now: number) {
       (booking) =>
         Date.parse(booking.startsAt) >= now && Date.parse(booking.startsAt) < now + minutes * minute
     );
-  const categories = new Map<string, number>();
-  for (const order of [...inHouse, ...takeaway]) {
-    for (const group of order.categorySummary) {
-      categories.set(group.label, (categories.get(group.label) ?? 0) + group.count);
-    }
-  }
   return {
+    asOf: now,
     bookingsAvailable,
+    parties,
     floors,
     unmapped,
     tables,
     inHouse,
     takeaway,
     arrivals,
+    largeParties: arrivals.filter(
+      (party) => (party.covers ?? 0) >= 6 && Date.parse(party.startsAt) >= now
+    ),
+    seatedParties: [...parties.values()].filter((party) => party.seated),
     late: arrivals.filter((booking) => Date.parse(booking.startsAt) < now),
     calls,
     within,
     turns: rows
-      .filter((row) => row.deadline <= now + 15 * minute)
-      .sort((left, right) => left.deadline - right.deadline),
+      .filter((row) => row.requiresTable || row.deadline <= now + 15 * minute)
+      .sort((left, right) => left.actionAt - right.actionAt),
     overdue: takeaway.filter((order) => collectionTime(order) <= now),
-    categories: [...categories].sort((left, right) => right[1] - left[1]),
   };
 }
 

@@ -1,14 +1,21 @@
-import { useEffect, useEffectEvent, useState } from 'react';
+import { createContext, useContext, useEffect, useEffectEvent, useState } from 'react';
 import { getLatestAuthSession } from '../lib/authStorage';
 import { useAuth } from '../context/AuthContext';
 import { buildApiUrl, getApiBaseUrl } from '../config/api';
+
+export type DisplayReview = {
+  author: string | null;
+  rating: number;
+  text: string;
+  createdAt: string;
+};
 
 type Reviews =
   | {
       status: 'ok';
       averageRating: number | null;
       total: number;
-      reviews: { author: string | null; rating: number; text: string }[];
+      reviews: DisplayReview[];
     }
   | { status: 'disabled' };
 type Collection = {
@@ -16,31 +23,24 @@ type Collection = {
   recommendedAt: string | null;
   generatedAt: string;
 };
-type TeamTotals = {
-  cheques: number;
-  covers: number;
-  drinks: number;
-  cocktails: number;
-  desserts: number;
-  drinksPerCover: number | null;
-  dessertsPerCover: number | null;
-  firstOrder: number | null;
-};
 type Feeds = {
   'table-plans': { data: { layouts: import('./floorLayout').PosLayout[] } };
-  performance: { today: TeamTotals | null; previous: TeamTotals | null };
   reviews: Reviews;
   'collection-recommendation': Collection;
 };
 
+export const DemoFeeds = createContext<Partial<Feeds> | null>(null);
+
 export function useDisplayFeed<FeedName extends keyof Feeds>(feed: FeedName, enabled = true) {
+  const demo = useContext(DemoFeeds);
+  const simulate = demo !== null;
   const { session } = useAuth();
   const [value, setValue] = useState<Feeds[FeedName] | null>(null);
   const pairing = session?.refreshToken.split('.')[1] ?? session?.refreshToken;
   const currentSession = useEffectEvent(() => (session ? getLatestAuthSession(session) : null));
 
   useEffect(() => {
-    if (!pairing || !enabled) {
+    if (simulate || !pairing || !enabled) {
       return;
     }
     setValue(null);
@@ -93,6 +93,6 @@ export function useDisplayFeed<FeedName extends keyof Feeds>(feed: FeedName, ena
       stopped = true;
       window.clearTimeout(timer);
     };
-  }, [feed, pairing, enabled]);
-  return enabled ? value : null;
+  }, [feed, pairing, enabled, simulate]);
+  return enabled ? (demo ? (demo[feed] ?? null) : value) : null;
 }

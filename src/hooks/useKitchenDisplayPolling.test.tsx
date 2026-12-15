@@ -323,6 +323,7 @@ it("shares one FOH request, excludes tokens and takes over if the first display 
   try {
     const first = renderHook(display);
     const second = renderHook(display);
+    const third = renderHook(display);
     await act(async () => vi.advanceTimersByTimeAsync(0));
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(second.result.current.data).toEqual(first.result.current.data);
@@ -331,7 +332,26 @@ it("shares one FOH request, excludes tokens and takes over if the first display 
     first.unmount();
     await act(async () => vi.advanceTimersByTimeAsync(5000));
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(third.result.current.data).toEqual(second.result.current.data);
+    fetchMock.mockRejectedValueOnce(new Error("Network offline"));
+    await act(async () => vi.advanceTimersByTimeAsync(5000));
+    expect(third.result.current.error).toBe("Network offline");
+    expect(second.result.current.data).not.toBeNull();
+    await act(async () => {
+      window.dispatchEvent(new Event("online"));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(third.result.current.error).toBeNull();
+    expect(second.result.current.error).toBeNull();
     second.unmount();
+    await act(async () => {
+      vi.setSystemTime(Date.now() + 60000);
+      window.dispatchEvent(new Event("pageshow"));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    third.unmount();
     expect(listeners.size).toBe(0);
   } finally {
     vi.unstubAllGlobals();

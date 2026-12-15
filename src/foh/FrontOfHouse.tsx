@@ -1,7 +1,11 @@
+import { LiveChanges, useChanges, flags } from './changes';
+import { attention } from './attention';
 import { BookingDiary } from './BookingDiary';
+import { Reviews } from './Reviews';
+import { Cheques } from './Cheques';
 import { TableGrid } from './TableGrid';
 import { Settings, inWindow, serviceActive } from './displaySettings';
-import { useContext, useEffect, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { formatServiceClockTime as clock, tradingDay, SERVICE_TIME_ZONE } from '../lib/time';
 import type { KitchenDisplayResponse } from '../types/kitchenDisplay';
 import { displays, type Display } from './Launcher';
@@ -9,12 +13,13 @@ import { age, countdown, covers, minute, serviceSummary, type Summary } from './
 import { useDisplayFeed } from './useDisplayFeed';
 import './display.css';
 
-type BoardProps = { summary: Summary; now: number };
+type BoardProps = { summary: Summary; now: number; checks: ReturnType<typeof attention> };
 type DisplayProps = {
   display: Display;
   data: KitchenDisplayResponse | null;
   error: string | null;
   lastSuccessfulFetchAt: string | null;
+  demoTime?: number;
 };
 
 const dateLabel = new Intl.DateTimeFormat('en-GB', {
@@ -138,6 +143,78 @@ function Unmapped({ summary }: { summary: Summary }) {
   );
 }
 
+function Pressure({ summary, now }: BoardProps) {
+  const { notices } = useContext(LiveChanges);
+  const notice = notices.length ? notices[Math.floor(now / 5000) % notices.length] : null;
+  const large = summary.largeParties[0];
+  return (
+    <section className="pressure" aria-label="Arrival pressure">
+      <b>Arriving covers</b>
+      {[15, 30, 60].map((interval) => (
+        <span key={interval}>
+          Next {interval}m{' '}
+          <strong>{summary.bookingsAvailable ? covers(summary.within(interval)) : '—'}</strong>
+        </span>
+      ))}
+      <div className={notice ? 'gold' : 'muted'}>
+        {!summary.bookingsAvailable
+          ? 'Diary offline'
+          : notice ||
+            (large
+              ? 'Large party · T' +
+                large.label +
+                ' · ' +
+                large.covers +
+                'p · ' +
+                clock(large.startsAt)
+              : 'No large parties due')}
+      </div>
+    </section>
+  );
+}
+
+function AttentionStrip({ checks, delayed, summary, now }: BoardProps & { delayed: boolean }) {
+  const labels = { Food: 'No food', Drinks: 'Drinks', Call: 'Awaiting call', Turn: 'Turns' };
+  return (
+    <section className="attention" aria-label="Needs attention">
+      {(Object.keys(labels) as (keyof typeof labels)[]).map((key) => {
+        const entries = checks.groups[key];
+        const next = entries.length > 1 ? 1 + (Math.floor(now / 6000) % (entries.length - 1)) : 1;
+        const offline = delayed || (key === 'Turn' && !summary.bookingsAvailable);
+        return (
+          <div key={key}>
+            <b>
+              {labels[key]}
+              {!offline && entries.length ? ' · ' + entries.length : ''}
+            </b>
+            <span>
+              {offline
+                ? 'Unavailable'
+                : entries.length === 0
+                  ? '—'
+                  : [entries[0], entries[next]].map((item) =>
+                      item ? (
+                        <strong key={item.ref} className={item.urgent ? 'red' : 'gold'}>
+                          T{item.ref}{' '}
+                          <small>
+                            {item.label}{' '}
+                            {item.mins < 0
+                              ? Math.abs(item.mins) + 'm late'
+                              : item.mins === 0
+                                ? 'now'
+                                : item.mins + 'm'}
+                          </small>
+                        </strong>
+                      ) : null
+                    )}
+            </span>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
 function Service({ summary, now }: BoardProps) {
   const { arrivals, late, bookingsAvailable, turns, calls } = summary;
   return (
@@ -155,7 +232,7 @@ function Service({ summary, now }: BoardProps) {
             pinned={late.length}
             empty={bookingsAvailable ? 'No more arrivals' : 'Bookings unavailable'}
             rows={arrivals.map((booking) => {
-              const behind = Date.parse(booking.startsAt) < now;
+              const behind = Date.parse(booking.startsAt) < summary.asOf;
               return (
                 <div className={'row arrival-line' + (behind ? ' behind' : '')} key={booking.id}>
                   <div>
@@ -163,6 +240,7 @@ function Service({ summary, now }: BoardProps) {
                     <small>
                       {booking.reservationName ? 'Table ' + booking.label + ' · ' : ''}
                       {booking.covers} guests
+                      {flags(booking).length ? ' · ' + flags(booking).join(' · ') : ''}
                     </small>
                   </div>
                   <b className={behind ? 'red' : 'mint'}>
@@ -173,7 +251,7 @@ function Service({ summary, now }: BoardProps) {
             })}
           />
         </Panel>
-        <Panel title="Next turns" meta={bookingsAvailable ? 'Within 15m' : 'Offline'}>
+        <Panel title="Next turns" meta={bookingsAvailable ? 'Due / tight' : 'Offline'}>
           <Pages
             now={now}
             limit={2}
@@ -183,11 +261,10 @@ function Service({ summary, now }: BoardProps) {
               <div className="row turn-line" key={row.ref}>
                 <strong>T{row.ref}</strong>
                 <span>
-                  {row.deadline === Date.parse(row.seated?.endsAt || '') ? 'Ends' : 'Next'}{' '}
-                  {clock(new Date(row.deadline))}
+                  {row.requiresTable ? 'Next' : 'Ends'} {clock(new Date(row.actionAt))}
                 </span>
-                <b className={row.deadline < now ? 'red' : 'gold'}>
-                  {countdown(new Date(row.deadline).toISOString(), now)}
+                <b className={row.actionAt < now ? 'red' : 'gold'}>
+                  {countdown(new Date(row.actionAt).toISOString(), now)}
                 </b>
               </div>
             ))}
@@ -220,6 +297,7 @@ function Orders({
 }: BoardProps & { stale: boolean; delayed: boolean }) {
   const estimate = useDisplayFeed('collection-recommendation');
   const { takeaway, overdue } = summary;
+  const changes = useContext(LiveChanges);
   const fresh =
     !stale &&
     summary.bookingsAvailable &&
@@ -234,7 +312,7 @@ function Orders({
   return (
     <div className="panels live-boards">
       <TableGrid summary={summary} now={now} delayed={delayed} />
-      <aside className="collection-side">
+      <aside className={'collection-side' + (takeaway.length <= 3 ? ' compact' : '')}>
         <Unmapped summary={summary} />
         <Panel
           title="Takeaway"
@@ -242,51 +320,59 @@ function Orders({
             takeaway.length + ' orders' + (overdue.length ? ' · ' + overdue.length + ' late' : '')
           }
         >
-          <Pages
-            now={now}
-            limit={7}
-            pinned={
-              takeaway.filter(
-                (order) => order.collectionAt && Date.parse(order.collectionAt) <= now + 10 * minute
-              ).length
-            }
-            empty="No open takeaways"
-            rows={takeaway.map((order) => {
-              const until = order.collectionAt ? Date.parse(order.collectionAt) - now : Infinity;
-              const tone = until < 0 ? 'red' : until <= 10 * minute ? 'gold' : '';
-              return (
-                <div className="row pickup-line" key={order.billId}>
-                  <div>
-                    <strong className={tone}>
-                      {order.collectionAt ? clock(order.collectionAt) : 'No time'}
-                    </strong>
-                    <small className={tone}>
-                      {order.collectionAt
-                        ? countdown(order.collectionAt, now)
-                        : age(order.createdAt, now) + ' open'}
-                    </small>
-                  </div>
-                  <div>
-                    <strong>
-                      #{order.billRef} {order.partyName}
-                    </strong>
-                    <small>
-                      <b
-                        className={order.stale || delayed ? 'red' : order.paidAt ? 'mint' : 'muted'}
-                      >
-                        {order.stale || delayed
+          {takeaway.length ? (
+            <div
+              className={'pickup-list' + (takeaway.length > 7 ? ' dense' : '')}
+              style={{
+                gridTemplateRows: 'repeat(' + Math.max(takeaway.length, 3) + ', minmax(0, 1fr))',
+              }}
+            >
+              {takeaway.map((order) => {
+                const until = order.collectionAt ? Date.parse(order.collectionAt) - now : Infinity;
+                const checkTill = delayed || order.delayed;
+                const tone = checkTill
+                  ? 'muted'
+                  : until < 0
+                    ? 'red'
+                    : until <= 10 * minute
+                      ? 'gold'
+                      : '';
+                return (
+                  <div
+                    className={
+                      'row pickup-line' + (changes.orders.has(order.displayRef) ? ' changed' : '')
+                    }
+                    key={order.billId}
+                  >
+                    <div>
+                      <strong className={tone}>
+                        {checkTill
                           ? 'Check till'
-                          : order.paidAt
-                            ? 'Paid'
-                            : 'Payment open'}
-                      </b>{' '}
-                      · {order.billId.slice(-5)}
-                    </small>
+                          : order.collectionAt
+                            ? clock(order.collectionAt)
+                            : 'No time'}
+                      </strong>
+                      <small className={tone}>
+                        {checkTill
+                          ? null
+                          : order.collectionAt
+                            ? countdown(order.collectionAt, now)
+                            : age(order.createdAt, now) + ' open'}
+                      </small>
+                    </div>
+                    <div>
+                      <strong>
+                        #{order.billRef} {order.partyName}
+                      </strong>
+                      <small>{'Opened ' + clock(order.createdAt)}</small>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          />
+                );
+              })}
+            </div>
+          ) : (
+            <Empty>No open takeaways</Empty>
+          )}
           <div className="estimate">
             <div>
               <b>Est. collection</b>
@@ -295,195 +381,123 @@ function Orders({
             <strong>{suggestion}</strong>
           </div>
         </Panel>
+        {takeaway.length <= 3 ? (
+          <Panel title="Coming up" meta="Next 30 min">
+            <Pages
+              limit={4}
+              now={now}
+              empty={summary.bookingsAvailable ? 'No arrivals due' : 'Diary offline'}
+              rows={summary.within(30).map((party) => (
+                <div className="row" key={party.id}>
+                  <strong>T{party.label}</strong>
+                  <span>
+                    {party.covers}p {flags(party).join(' · ')}
+                  </span>
+                  <b>{clock(party.startsAt)}</b>
+                </div>
+              ))}
+            />
+          </Panel>
+        ) : null}
       </aside>
     </div>
   );
 }
 
-function Feedback({ summary, now }: BoardProps) {
-  const feed = useDisplayFeed('reviews');
-  const { adaptive } = useContext(Settings);
-  const urgent =
-    adaptive && Boolean(summary.late.length || summary.overdue.length || summary.turns.length);
-  if (!urgent && feed?.status === 'ok' && feed.reviews?.length > 0) {
-    const review = feed.reviews[Math.floor(now / 20000) % feed.reviews.length];
-    return (
-      <Panel
-        title="Google reviews"
-        meta={
-          feed.averageRating != null
-            ? feed.averageRating.toFixed(1) + ' ★  ·  ' + feed.total + ' reviews'
-            : undefined
-        }
-      >
-        <div className="feedback">
-          <b className="gold">{'★'.repeat(review.rating)}</b>
-          <blockquote>{review.text}</blockquote>
-          <span>{review.author ?? 'Anonymous'}</span>
-        </div>
-      </Panel>
-    );
-  }
-  const { inHouse, calls, overdue, turns, bookingsAvailable } = summary;
-  const details = [
-    ['Late parties', bookingsAvailable ? summary.late.length : '—'],
-    ['Drinks only', inHouse.filter((order) => order.barOnly).length],
-    ['Food ordered', inHouse.filter((order) => order.status === 'food_ordered').length],
-    ['Calls on open tables', calls.length],
-    ['Turns within 15 min', bookingsAvailable ? turns.length : '—'],
-    ['Past collection', overdue.length],
-  ];
-  return (
-    <Panel
-      title="Service checks"
-      meta={
-        urgent
-          ? 'Needs attention'
-          : feed === null
-            ? 'Google reviews unavailable'
-            : 'Current service'
-      }
-    >
-      <div className="checks">
-        {details.map(([label, count]) => (
-          <div className="row" key={label}>
-            <span>{label}</span>
-            <strong>{count}</strong>
-          </div>
-        ))}
-      </div>
-    </Panel>
+function Performance({
+  summary,
+  now,
+  checks,
+  stale,
+  delayed,
+}: BoardProps & { stale: boolean; delayed: boolean }) {
+  const { arrivals, bookingsAvailable } = summary;
+  const capacity = summary.tables.reduce(
+    (total, row) => total + (row.enabled ? (row.seats ?? 0) : 0),
+    0
   );
-}
-
-function Performance({ summary, now }: BoardProps) {
-  const { arrivals, inHouse, categories, bookingsAvailable } = summary;
-  const { target } = useContext(Settings);
-  const performance = useDisplayFeed('performance');
-  const today = performance?.today;
-  const previous = performance?.previous;
-  const stats = [
-    ['cheques', 'Closed cheques'],
-    ['drinks', 'Drinks'],
-    ['cocktails', 'Cocktails'],
-    ['desserts', 'Desserts'],
-    ['drinksPerCover', 'Drinks per cover'],
-    ['dessertsPerCover', 'Desserts per cover'],
-    ['firstOrder', 'First order · min'],
-  ] as const;
-  const bins = Array.from({ length: 8 }, (_, index) => {
-    const start = now + index * 15 * minute;
-    return {
-      start,
-      count: covers(
-        arrivals.filter(
-          (booking) =>
-            Date.parse(booking.startsAt) >= start &&
-            Date.parse(booking.startsAt) < start + 15 * minute
-        )
-      ),
-    };
-  });
-  const max = Math.max(1, ...bins.map((bin) => bin.count));
   return (
     <>
       <Metrics
         values={[
-          ['Linked covers · closed', today?.covers ?? '—', 'mint'],
+          [
+            'Seated covers',
+            bookingsAvailable
+              ? covers(summary.seatedParties) + (capacity ? ' / ' + capacity : '')
+              : '—',
+            'mint',
+          ],
           ['Covers still due', bookingsAvailable ? covers(arrivals) : '—'],
-          ['Open tables', inHouse.length],
-          target
-            ? [
-                'Goal ' + target,
-                today ? Math.round((100 * today.covers) / target) + '%' : '—',
-                'mint',
-              ]
-            : ['Next 30 min', bookingsAvailable ? covers(summary.within(30)) : '—'],
+          [
+            'Tables to check',
+            stale || !bookingsAvailable
+              ? '—'
+              : (checks.active ? Math.round((100 * checks.flagged) / checks.active) : 0) + '%',
+            checks.flagged ? 'gold' : 'mint',
+          ],
+          ['Next 30 min', bookingsAvailable ? covers(summary.within(30)) : '—'],
         ]}
       />
-      <div className="panels performance">
-        <Panel title="Arriving covers" meta="Next 2 hours · 15 min intervals">
-          {bookingsAvailable ? (
-            <div className="chart">
-              {bins.map(({ start, count }, index) => (
-                <div key={index}>
-                  <b>{count}</b>
-                  <i style={{ height: (count / max) * 70 + '%' }} />
-                  <small>{index ? clock(new Date(start)) : 'Now'}</small>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <Empty>Bookings unavailable</Empty>
-          )}
-        </Panel>
-        {today ? (
-          <Panel
-            title="Closed cheques"
-            meta={previous ? 'Today / last week at this time' : 'Today'}
-          >
-            <Pages
-              now={now}
-              limit={4}
-              empty="No closed cheques"
-              rows={stats.map(([key, label]) => (
-                <div className="row stat" key={key}>
-                  <span>{label}</span>
-                  <strong className="mint">{today[key] ?? '—'}</strong>
-                  {previous ? <span className="muted">{previous[key] ?? '—'}</span> : null}
-                </div>
-              ))}
-            />
-          </Panel>
-        ) : (
-          <Panel
-            title="Order mix"
-            meta={performance === null ? 'Team stats unavailable' : 'Items on open cheques'}
-          >
-            <Pages
-              now={now}
-              limit={6}
-              empty="No items on open cheques"
-              rows={categories.slice(0, 6).map(([name, count]) => (
-                <div className="row mix" key={name}>
-                  <span>{name}</span>
-                  <i>
-                    <i style={{ width: (count / categories[0][1]) * 100 + '%' }} />
-                  </i>
-                  <strong>{count}</strong>
-                </div>
-              ))}
-            />
-          </Panel>
-        )}
-        <Feedback summary={summary} now={now} />
+      <div
+        className={
+          'panels performance' +
+          (!summary.takeaway.length
+            ? ' no-pickups'
+            : summary.takeaway.length <= 4
+              ? ' few-pickups'
+              : '')
+        }
+      >
+        <Cheques summary={summary} now={now} delayed={delayed} />
+        <Reviews summary={summary} now={now} />
       </div>
     </>
   );
 }
 
-export function FrontOfHouse({ display, data, error, lastSuccessfulFetchAt }: DisplayProps) {
-  const [now, setNow] = useState(Date.now);
+export function FrontOfHouse({
+  display,
+  data,
+  error,
+  lastSuccessfulFetchAt,
+  demoTime,
+}: DisplayProps) {
+  const [wall, setNow] = useState(Date.now);
+  const now = demoTime ?? wall;
+  const simulated = demoTime !== undefined;
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    if (simulated) {
+      return;
+    }
+    const timer = window.setInterval(() => setNow(Date.now()), 3000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [simulated]);
   const date = new Date(now);
   const settings = useContext(Settings);
   const closed = !inWindow(date, settings.start, settings.end) && !serviceActive(data, now);
   const current = data && tradingDay(data.generatedAt) === tradingDay(date) ? data : null;
+  const bucket = Math.floor(now / minute) * minute;
+  const summary = useMemo(
+    () => (current ? serviceSummary(current, bucket) : null),
+    [current, bucket]
+  );
+  const changes = useChanges(summary, current?.cancelledKeys, now);
+  const checks = useMemo(
+    () => (summary ? attention(summary, bucket, settings, changes.hadCheque) : null),
+    [summary, bucket, settings, changes.hadCheque]
+  );
   const delayed =
     Boolean(error) ||
     (lastSuccessfulFetchAt != null && now - Date.parse(lastSuccessfulFetchAt) >= 30000);
   const stale = delayed || current?.liveOrdersStatus === 'stale';
   const status = closed
     ? 'Standby'
-    : current?.liveOrdersStatus === 'stale'
-      ? 'Check till sync'
+    : delayed
+      ? lastSuccessfulFetchAt
+        ? 'Stale · Last update ' + clock(lastSuccessfulFetchAt)
+        : 'Retrying'
       : stale
-        ? lastSuccessfulFetchAt
-          ? 'Stale · Last update ' + clock(lastSuccessfulFetchAt)
-          : 'Retrying'
+        ? 'Check till sync'
         : !current
           ? 'Connecting'
           : current.bookingsStatus !== 'ok'
@@ -503,19 +517,29 @@ export function FrontOfHouse({ display, data, error, lastSuccessfulFetchAt }: Di
       onDoubleClick={toggleFullscreen}
     >
       <header className="mast">
-        <a href="/foh" className="wordmark" aria-label="Choose display">
+        <a href={simulated ? '/foh/demo' : '/foh'} className="wordmark" aria-label="Choose display">
           nomi
         </a>
         <h1>{displays[display]}</h1>
+        {simulated ? <b className="demo-label">DEMO</b> : null}
         {display !== 'performance' ? <Legend display={display} /> : null}
-        <span className={status === 'Live' ? 'live' : 'warning'}>{status}</span>
+        <span className={status === 'Live' ? 'live' : 'warning'}>
+          {simulated ? 'Simulated' : status}
+        </span>
         <span className="date">{dateLabel.format(date)}</span>
         <time>{clock(date)}</time>
       </header>
       {closed ? (
         <Empty>Standby · Monitoring for service</Empty>
-      ) : current ? (
-        <Board now={now} stale={stale} delayed={delayed} summary={serviceSummary(current, now)} />
+      ) : summary && checks ? (
+        <LiveChanges.Provider value={changes}>
+          {display === 'service' ? (
+            <Pressure now={now} checks={checks} summary={summary} />
+          ) : display === 'orders' ? (
+            <AttentionStrip now={now} delayed={delayed} checks={checks} summary={summary} />
+          ) : null}
+          <Board now={now} stale={stale} delayed={delayed} summary={summary} checks={checks} />
+        </LiveChanges.Provider>
       ) : (
         <Empty>{error ? 'Unable to load service · Retrying' : 'Connecting to service…'}</Empty>
       )}

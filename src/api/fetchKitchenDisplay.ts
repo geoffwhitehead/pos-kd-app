@@ -45,7 +45,10 @@ export type AuthenticatedBoardResponse = {
 };
 
 type ApiBoardRow = {
+  access?: boolean;
+  occasion?: "birthday" | "celebration" | "request";
   reservationName?: string | null;
+  createdAt?: string;
   seatedAt?: string;
   tableRef: string;
   tableRefs?: string[];
@@ -87,9 +90,8 @@ type ApiOrder = {
   serviceType: "dine_in" | "takeaway";
   billCreatedAt?: string;
   collectionAt?: string;
-  paidAt?: string;
+  delayed?: boolean;
   bookingKey?: string | null;
-  stale?: boolean;
   takeawayName?: string;
   billPeriodClosedServiceChargeTotal?: number;
   updatedAt: string;
@@ -103,10 +105,10 @@ type ApiOrder = {
 };
 
 type ApiKitchenDisplayResponse = {
+  cancelledKeys?: string[];
   tables?: KitchenDisplayResponse["tableInventory"];
   plannedSlots?: KitchenDisplayResponse["plannedSlots"];
   source: "diary";
-  ordersStale?: boolean;
   warnings: string[];
   freshness: {
     bookingsLastSuccessAt: string | null;
@@ -209,7 +211,13 @@ function toBookingSegment(
       `${JSON.stringify(getTableRefs(row))}-${row.bookingTime}`,
     bookingKey: row.bookingKey,
     ...(frontOfHouse
-      ? { reservationName: row.reservationName, seatedAt: row.seatedAt }
+      ? {
+          reservationName: row.reservationName,
+          seatedAt: row.seatedAt,
+          access: row.access,
+          occasion: row.occasion,
+          createdAt: row.createdAt,
+        }
       : {}),
     tableRefs: getTableRefs(row),
     label: getTableRefs(row).join(" + "),
@@ -256,12 +264,15 @@ function toLiveOverlay(order: ApiOrder, nowIso: string): LiveTableOverlay {
 }
 
 function drinkTimes(items: ApiKitchenItem[]) {
-  const dates = items
-    .filter((item) => item.printerGroup?.name === "Bar")
+  const drinks = items.filter((item) => item.printerGroup?.name === "Bar");
+  const dates = drinks
     .map((item) => item.addedAt)
     .filter((at): at is string => !!at && Number.isFinite(Date.parse(at)))
     .sort((a, b) => Date.parse(a) - Date.parse(b));
-  return { firstDrinkAt: dates[0], lastDrinkAt: dates.at(-1) };
+  return {
+    firstDrinkAt: dates[0],
+    lastDrinkAt: dates.at(-1),
+  };
 }
 
 function toActiveOrderCard(
@@ -283,9 +294,8 @@ function toActiveOrderCard(
     serviceType: order.serviceType,
     billId: order.billId,
     billRef: order.billRef,
+    delayed: order.delayed,
     bookingName: null,
-    paidAt: order.paidAt,
-    stale: order.stale,
     bookingKey: order.bookingKey,
     partyName:
       frontOfHouse && order.serviceType === "takeaway"
@@ -325,9 +335,10 @@ function toActiveOrderCard(
   };
 }
 
-function normalizeKitchenDisplayResponse(
+export function normalizeKitchenDisplayResponse(
   payload: ApiKitchenDisplayResponse,
   frontOfHouse: boolean,
+  timestamp = Date.now(),
 ): KitchenDisplayResponse {
   if (payload.source !== "diary") {
     throw new Error("Expected bookings-api kitchen board");
@@ -341,7 +352,7 @@ function normalizeKitchenDisplayResponse(
       (log) => !log.printMessage?.trim(),
     );
   }
-  const now = new Date().toISOString();
+  const now = new Date(timestamp).toISOString();
   const serviceDay = tradingDay(now);
   const departures = payload.boardRows
     .filter((row) => tradingDay(row.bookingTime) === serviceDay)
@@ -413,17 +424,13 @@ function normalizeKitchenDisplayResponse(
   return {
     generatedAt: now,
     ...(frontOfHouse
-      ? { tableInventory: payload.tables, plannedSlots: payload.plannedSlots }
+      ? {
+          tableInventory: payload.tables,
+          plannedSlots: payload.plannedSlots,
+          cancelledKeys: payload.cancelledKeys,
+        }
       : {}),
     warnings: [
-      ...(payload.ordersStale
-        ? [
-            {
-              code: "LIVE_ORDERS_STALE" as const,
-              message: "Till confirmation overdue. Check flagged cheques.",
-            },
-          ]
-        : []),
       ...(bookingsUnavailable
         ? [
             {
@@ -438,7 +445,12 @@ function normalizeKitchenDisplayResponse(
       : payload.warnings.includes("BOOKINGS_STALE")
         ? "stale"
         : "ok",
-    liveOrdersStatus: payload.ordersStale ? "stale" : "ok",
+    liveOrdersStatus: [
+      ...payload.activeOrders.inHouse,
+      ...payload.activeOrders.takeaway,
+    ].some((order) => order.delayed)
+      ? "stale"
+      : "ok",
     timeline: {
       startHour: getServiceHour(now),
       endHour: Math.max(

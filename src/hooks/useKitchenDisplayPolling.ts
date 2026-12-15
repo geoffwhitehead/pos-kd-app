@@ -64,10 +64,12 @@ export function useKitchenDisplayPolling(
         ? new BroadcastChannel(channelName)
         : null;
     let receivedAt = 0;
+    let failed = false;
     let active = false;
 
     function apply(update: BoardUpdate) {
       receivedAt = Date.now();
+      failed = "error" in update;
       if ("error" in update) {
         setError(update.error);
       } else {
@@ -171,11 +173,19 @@ export function useKitchenDisplayPolling(
       );
     }
     resume();
+    function recover() {
+      if (failed) {
+        receivedAt = 0;
+      }
+      resume();
+    }
     const onVisibilityChange = () => {
-      if (document.visibilityState === "visible") resume();
+      if (document.visibilityState === "visible") {
+        recover();
+      }
     };
-    window.addEventListener("online", resume);
-    window.addEventListener("pageshow", resume);
+    window.addEventListener("online", recover);
+    window.addEventListener("pageshow", recover);
     document.addEventListener("visibilitychange", onVisibilityChange);
     const timer = window.setInterval(resume, channel ? 1000 : POLL_INTERVAL_MS);
 
@@ -183,8 +193,8 @@ export function useKitchenDisplayPolling(
       cancelled = true;
       channel?.close();
       window.clearInterval(timer);
-      window.removeEventListener("online", resume);
-      window.removeEventListener("pageshow", resume);
+      window.removeEventListener("online", recover);
+      window.removeEventListener("pageshow", recover);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [hasSession, frontOfHouse, pairing, start, end]);

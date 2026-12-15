@@ -16,7 +16,9 @@ export function getDisplay(pathname: string) {
 
 type Monitor = { availLeft: number; availTop: number; availWidth: number; availHeight: number };
 
-export function Launcher() {
+export function Launcher({ demo = false }: { demo?: boolean } = {}) {
+  const root = demo ? '/foh/demo/' : '/foh/';
+  const prefix = demo ? 'nomi-demo-' : 'nomi-';
   const [notice, setNotice] = useState('');
   const multi = window as Window & { getScreenDetails?: () => Promise<{ screens: Monitor[] }> };
   async function arrange() {
@@ -32,7 +34,7 @@ export function Launcher() {
       for (const [index, monitor] of monitors.slice(0, modes.length).entries()) {
         const mode = modes[index];
         const features = `popup,left=${monitor.availLeft},top=${monitor.availTop},width=${monitor.availWidth},height=${monitor.availHeight}`;
-        if (!window.open('/foh/' + mode, 'nomi-' + mode, features)) {
+        if (!window.open(root + mode, prefix + mode, features)) {
           setNotice('Allow pop-ups for this site, or open each board separately.');
           return;
         }
@@ -47,11 +49,11 @@ export function Launcher() {
     <main className="foh launcher">
       <section>
         <div className="wordmark">nomi</div>
-        <h1>Front of house</h1>
+        <h1>{demo ? 'Saturday service · Demo' : 'Front of house'}</h1>
         <p>Open a board on each screen. Double-click a board to enter full screen.</p>
         <nav>
           {modes.map((mode, index) => (
-            <a key={mode} href={'/foh/' + mode} target={'nomi-' + mode}>
+            <a key={mode} href={root + mode} target={prefix + mode}>
               <span>0{index + 1}</span>
               <strong>{displays[mode]}</strong>
               <span>
@@ -59,7 +61,7 @@ export function Launcher() {
                   [
                     'Bookings, turns and calls',
                     'Dine-in and takeaway orders',
-                    'Covers, order mix and feedback',
+                    'Open cheques and Google reviews',
                   ][index]
                 }
               </span>
@@ -67,6 +69,11 @@ export function Launcher() {
           ))}
         </nav>
         {multi.getScreenDetails ? <button onClick={arrange}>Arrange across displays</button> : null}
+        <p>
+          <a href={demo ? '/foh' : '/foh/demo'}>
+            {demo ? 'Back to live displays' : 'Preview a busy Saturday'}
+          </a>
+        </p>
         <p role="status">{notice}</p>
       </section>
     </main>

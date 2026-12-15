@@ -1,6 +1,6 @@
 # Front of house displays
 
-Deploy the bookings API and POS server first. Update the display Worker, Backoffice and every till before service. Start with a fresh service when possible. Older tills cannot confirm open cheques or report collection, so mixed versions can trigger warnings.
+Deploy the bookings API first, then the POS server, display Worker and Backoffice. Update the tills after the server to enable periodic refreshes. Tills continue to publish and clear snapshots through the original endpoints.
 
 ## Behind the bar
 
@@ -11,9 +11,9 @@ Deploy the bookings API and POS server first. Update the display Worker, Backoff
 
 | Starting path | Default view |
 | --- | --- |
-| `/foh/service` | Arrivals, turns, open tables and recent calls |
-| `/foh/orders` | Cheques, service timers, takeaway collections and an estimate for two starters and two mains |
-| `/foh/performance` | Arrival forecast, team figures and reviews or service checks |
+| `/foh/service` | Booking diary, arrivals, turns and recent calls |
+| `/foh/orders` | Fixed table heatmap, service timers, open takeaways and an estimate for two starters and two mains |
+| `/foh/performance` | All open takeaways, live covers and recent Google reviews or service checks |
 | `/` or `/kitchen` | Kitchen |
 
 Use one browser profile to share the pairing and FOH board updates. Windows without Web Locks and BroadcastChannel poll independently. Each screen reports its version and latest successful board refresh roughly every 20 seconds. **Reload browser** reloads the running page. ChromeOS controls window restoration on reboot. Check monitor order, pairing and full screen after a cold start.
@@ -22,12 +22,14 @@ Hours use London time. The default live window runs from 10:00 to 23:00. Equal s
 
 ## During service
 
-- Joined bookings count once. Late arrivals stay visible until seated, explicitly linked, removed from the diary or past their scheduled departure. A table turn highlights 15 minutes before departure or the next booking on an occupied table.
-- The display links a cheque automatically only when there is one seated party at the table. Resolve **Check link** on the till under **Collections & tables** by choosing the correct party or **Walk-in**. Links follow the cheque ID.
-- Kitchen notes are excluded from calls. The till publishes stored orders and table calls. Timers use item and call timestamps. A tick marks a completed interval. No readiness or serving time is assumed.
-- Use **Collections & tables** on the till to confirm **Collected** at handover. Paid orders stay visible even when the till reuses the number. Check the name, time and final five ID characters. Unconfirmed paid orders drop off 12 hours after payment sync or the scheduled collection, whichever is later.
-- **Check till** means an open cheque has gone three minutes without confirmation. Verify it on the till. After six hours without confirmation it drops off the board. The collection estimate is suppressed when demand is unreliable.
-- Pages rotate every 12 seconds. A warning appears if active polling fails or there is no update for 30 seconds. Missing diary data suppresses arrival counts.
+- The diary shows a rolling three-hour window. The strip under the time labels shows expected covers in each 15-minute interval. Green means one or two parties, amber three or four, and red five or more. Dashed blocks are unfilled planned slots. Joined parties count once. Late arrivals stay visible until seated, removed from the diary or past their scheduled departure.
+- The table heatmap keeps empty tables in place. Enable **Arrange table service using the till floor plan** to follow the relative positions on the till. The fixed grid is used when the plan is incomplete or too dense.
+- The board matches cheques to a single seated party on each refresh. **Check diary** indicates a seating conflict. A seated party without an observed cheque prompts a check from minute five until minute twenty. If this window previously saw a matching cheque for the same party, it shows **Bill cleared** instead. The window remembers this only while open. It cannot confirm payment.
+- Kitchen notes are excluded from calls. Timers use item and call timestamps. No readiness or serving time is assumed.
+- Takeaways show the promised time while the cheque is open. Payment clears the order, even for prepayments. There is no separate collection step. A late order stays visible while unpaid, subject to the six-hour stale snapshot filter measured from the latest order update, server refresh or collection time.
+- Overflowing diary lists rotate every 12 seconds. Takeaway lists never rotate. A warning appears if polling fails or no update arrives for 30 seconds. Missing diary data suppresses arrival counts. **Check till sync** means an updated till has gone over three minutes without refreshing an open cheque. Older tills cannot report this. **Stale** means the screen itself has lost contact or has no recent board update.
+- Arrival counts cover the next 15, 30 and 60 minutes. Late parties appear separately. **Today** means booked on the service day. **Large** means at least six guests. Changes compare consecutive available diary updates. Only confirmed cancellations are labelled cancelled.
+- The number beside the table is seating age in minutes. **End** is the planned departure. **Next** means another booking needs the table. A gap under ten minutes is a tight turn. It is flagged up to 30 minutes ahead.
 
 | Timer | Amber | Red | Stops or resets |
 | --- | ---: | ---: | --- |
@@ -35,10 +37,20 @@ Hours use London time. The default live window runs from 10:00 to 23:00. Equal s
 | Call | 20 min | 30 min | First food to first subsequent table call, only with starters |
 | Drinks | 30 min | 45 min | Restarts with the latest bar item |
 
-Backoffice sets red thresholds for each screen. Amber starts at two thirds of the configured time. Confirm the menu uses Bar and Kitchen printer groups and recognisable starter, cocktail and dessert print categories.
+Backoffice sets red thresholds for each screen. Amber starts at two thirds of the configured time. Confirm the menu uses Bar and Kitchen printer groups and recognisable starter print categories.
 
-## Team view
+## Service overview
 
-The chart shows expected arrivals over the next two hours. The team panel uses closed cheques from updated tills, with a 04:00 London service-day boundary. It compares last week through the same local minute when available. There is no historical backfill. Linked covers count each party once. Per-cover figures use only those parties' drinks and desserts. First order measures minutes from opening a dine-in cheque to its first item. Set a covers goal of zero to hide it.
+Seated and expected covers come from the diary. The table service screen handles dine-in orders. Both screens keep all open takeaways visible in collection order. A past collection time does not confirm that an order was collected.
 
-Google reviews rotate every 20 seconds once the server has Google Business Profile access. Otherwise the panel shows service checks. The optional adaptive setting prioritises checks when a party is late, a turn is imminent or a collection is overdue.
+The overview shows collection time, customer name, cheque reference and item count. When the whole item list fits, the ticket also shows the dishes. Longer orders direct staff to the till. Above nine takeaways the board switches to compact summaries. The review area expands when four or fewer takeaways remain.
+
+**Google reviews (days)** in Backoffice sets a rolling window of 1 to 14 days, defaulting to 72 hours. The panel counts all reviews written in that window, including ratings without text. Dates use London time. The overall Google rating and count are separate. If the reviews overflow, numbered pages advance every 20 seconds. Urgent checks can appear alongside the reviews. A failed or disabled feed shows service checks with a status message. A successful feed with no recent reviews says so.
+
+## Saturday rehearsal
+
+Open `/foh/demo` or choose **Preview a busy Saturday** on the launcher. The three demo routes use the same rendering and order processing as live boards. Names, orders, reviews and estimates are examples. The demo uses separate windows and skips live board polling, screen management and secondary data requests.
+
+The two-minute loop starts at 19:15 London time with 23 table positions across two floors. T7 orders food after 12 seconds and T3 calls after 24 seconds. Watch the diary for a cancellation on T21, a time change on T19 and a new booking on T22. The takeaway queue grows from six to nine at 24 seconds and to twelve at 48 seconds. Three cheques clear at 96 seconds. At 108 seconds the queue clears to show the expanded reviews panel.
+
+On the Chromebox, check legibility from behind the bar. Then switch to the paired live boards and test closing one window, losing the network, sleep and wake. Confirm each remaining window returns to its assigned board and the last update advances. Verify a table call separately from a kitchen note.

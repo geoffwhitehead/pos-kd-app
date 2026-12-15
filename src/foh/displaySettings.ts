@@ -15,8 +15,8 @@ export const defaults = {
   dim: 100,
   scale: 100,
   theme: 'dark',
-  target: 0,
   adaptive: false,
+  reviewDays: 3,
   useTablePlan: false,
 };
 export const Settings = createContext(defaults);

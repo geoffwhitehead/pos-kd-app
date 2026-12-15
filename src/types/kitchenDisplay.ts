@@ -50,6 +50,8 @@ export type PlannedSlot = {
 };
 
 export type BookingSegment = {
+  access?: boolean;
+  occasion?: "birthday" | "celebration" | "request";
   reservationName?: string | null;
   seatedAt?: string;
   seated?: boolean;
@@ -90,8 +92,7 @@ export type ActiveOrderCard = {
   bookingName: string | null;
   partyName: string | null;
   collectionAt?: string;
-  paidAt?: string;
-  stale?: boolean;
+  delayed?: boolean;
   bookingKey?: string | null;
   firstDrinkAt?: string;
   lastDrinkAt?: string;
@@ -132,6 +133,7 @@ export type DisplayWarning = {
 };
 
 export type KitchenDisplayResponse = {
+  cancelledKeys?: string[];
   tableInventory?: DisplayTable[];
   plannedSlots?: PlannedSlot[];
   generatedAt: string;

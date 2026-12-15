@@ -3,9 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchKitchenDisplay } from '../api/fetchKitchenDisplay';
 import { AuthProvider } from '../context/AuthContext';
 import { saveStoredAuthSession } from '../lib/authStorage';
+import Demo, { demoBoard, saturday } from './Demo';
+import { DemoFeeds } from './useDisplayFeed';
 import { FrontOfHouse } from './FrontOfHouse';
 import { getDisplay, Launcher } from './Launcher';
 import { Settings, defaults, inWindow, useManagedScreen } from './displaySettings';
+import { Reviews } from './Reviews';
+import { Cheques } from './Cheques';
 import { orderTimers } from './timers';
 import { floorLayout } from './floorLayout';
 import { serviceSummary } from './service';
@@ -92,6 +96,106 @@ async function load() {
 }
 
 describe('front of house', () => {
+  it.each(['service', 'orders', 'performance'])(
+    'runs the %s demo offline even when paired',
+    async (mode) => {
+      const prior = location.pathname;
+      try {
+        history.replaceState(null, '', '/foh/demo/' + mode);
+        const { container } = render(
+          <AuthProvider>
+            <Demo />
+          </AuthProvider>
+        );
+        expect(screen.getByText('DEMO')).toBeInTheDocument();
+        if (mode === 'orders') {
+          expect(container.querySelectorAll('[data-table]')).toHaveLength(23);
+          expect(screen.getByLabelText('Needs attention')).toHaveTextContent('T2');
+          expect(container.querySelector('[data-table="10"]')).toHaveTextContent('No drinks');
+          expect(container.querySelector('[data-table="23"]')).toHaveTextContent('Inactive');
+          await act(async () => vi.advanceTimersByTimeAsync(12000));
+          expect(container.querySelector('[data-table="7"]')).toHaveClass('changed');
+          await act(async () => vi.advanceTimersByTimeAsync(12000));
+          expect(container.querySelector('[data-table="3"]')).toHaveTextContent('Called');
+        } else if (mode === 'service') {
+          expect(container.querySelectorAll('.diary-row')).toHaveLength(23);
+          expect(container.querySelector('[data-table="5"]')).toHaveTextContent('Birthday');
+          expect(container.querySelector('[data-table="2"]')).toHaveTextContent('Access');
+          await act(async () => vi.advanceTimersByTimeAsync(36000));
+          expect(screen.getByLabelText('Arrival pressure')).toHaveTextContent('Cancelled T21');
+          await act(async () => vi.advanceTimersByTimeAsync(12000));
+          expect(screen.getByLabelText('Arrival pressure')).toHaveTextContent('Changed T19');
+          await act(async () => vi.advanceTimersByTimeAsync(12000));
+          expect(screen.getByLabelText('Arrival pressure')).toHaveTextContent('New T22');
+        } else {
+          expect(screen.getByText('Sample review')).toBeInTheDocument();
+          expect(container.querySelectorAll('.ticket')).toHaveLength(6);
+          expect(screen.getByText('Chicken satay')).toBeInTheDocument();
+          expect(screen.getByText('No time')).toBeInTheDocument();
+          expect(screen.queryByText('Order mix')).not.toBeInTheDocument();
+          expect(screen.queryByText('Dine-in cheques')).not.toBeInTheDocument();
+          expect(screen.getByText('9 in the last 3 days')).toBeInTheDocument();
+          expect(screen.getByText('Salt and pepper squid')).toBeInTheDocument();
+          await act(async () => vi.advanceTimersByTimeAsync(24000));
+          expect(container.querySelectorAll('.ticket')).toHaveLength(9);
+          await act(async () => vi.advanceTimersByTimeAsync(24000));
+          expect(screen.getByText('12 open · Summary')).toBeInTheDocument();
+          expect(container.querySelectorAll('.ticket')).toHaveLength(12);
+          expect(screen.getByText('#206 Sam')).toBeInTheDocument();
+          expect(screen.getByText('#216 Lee')).toBeInTheDocument();
+          await act(async () => vi.advanceTimersByTimeAsync(12000));
+          expect(container.querySelectorAll('.ticket')).toHaveLength(12);
+          expect(screen.getByText('#206 Sam')).toBeInTheDocument();
+          expect(screen.getByText('#207 Alex')).toBeInTheDocument();
+          await act(async () => vi.advanceTimersByTimeAsync(36000));
+          expect(screen.queryByText('#206 Sam')).not.toBeInTheDocument();
+          expect(screen.getByText('9 open')).toBeInTheDocument();
+          await act(async () => vi.advanceTimersByTimeAsync(12000));
+          expect(screen.getByText('No open takeaways')).toBeInTheDocument();
+          expect(container.querySelector('.performance')).toHaveClass('no-pickups');
+          expect(screen.getByText('9 in the last 3 days')).toBeInTheDocument();
+        }
+        await act(async () => vi.advanceTimersByTimeAsync(125000));
+        expect(fetch).not.toHaveBeenCalled();
+      } finally {
+        history.replaceState(null, '', prior);
+      }
+    }
+  );
+
+  it('distinguishes a cleared bill from a new party with no cheque and a delayed till', () => {
+    const data = demoBoard(0);
+    const orders = data.activeOrders.inHouse;
+    const view = (inHouse: typeof orders) => (
+      <AuthProvider>
+        <DemoFeeds.Provider value={{}}>
+          <FrontOfHouse
+            display="orders"
+            data={{
+              ...data,
+              activeOrders: { ...data.activeOrders, inHouse },
+              liveOrdersStatus: inHouse.some((order) => order.delayed) ? 'stale' : 'ok',
+            }}
+            error={null}
+            lastSuccessfulFetchAt={new Date(saturday).toISOString()}
+          />
+        </DemoFeeds.Provider>
+      </AuthProvider>
+    );
+    vi.setSystemTime(saturday);
+    const { container, rerender } = render(view(orders));
+    rerender(view(orders.filter((order) => order.displayRef !== '7')));
+    expect(container.querySelector('[data-table="7"]')).toHaveTextContent('Bill cleared');
+    expect(container.querySelector('[data-table="17"]')).toHaveTextContent('No bill');
+    const delayed = orders.map((order) =>
+      order.displayRef === '2' ? { ...order, delayed: true } : order
+    );
+    rerender(view(delayed));
+    expect(container.querySelector('[data-table="2"]')).toHaveTextContent('Check till');
+    expect(screen.getByLabelText('Needs attention')).not.toHaveTextContent(/T2\b/);
+    expect(screen.getByText('Check till sync')).toBeInTheDocument();
+  });
+
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(now);
@@ -105,7 +209,7 @@ describe('front of house', () => {
                 status: 'ok',
                 averageRating: 4.7,
                 total: 300,
-                reviews: [{ author: 'Guest', rating: 5, text: 'Lovely food' }],
+                reviews: [{ author: 'Guest', rating: 5, text: 'Lovely food', createdAt: at(-1) }],
               }
             : url.endsWith('recommendation')
               ? { status: 'recommended', recommendedAt: at(30), generatedAt: at(0) }
@@ -182,23 +286,27 @@ describe('front of house', () => {
     expect(inWindow(new Date(now), '10:00', '10:00')).toBe(true);
   });
 
-  it('shows closed cheque counts and prioritises overdue pickups when configured', async () => {
+  it('counts live seated covers once for joined tables and prioritises overdue pickups', async () => {
     const data = await load();
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string) =>
-        Response.json(
-          url.endsWith('performance')
-            ? { today: { cheques: 12, covers: 37 }, previous: { cheques: 8, covers: 26 } }
-            : { status: 'ok', averageRating: 5, total: 1, reviews: [{ rating: 5, text: 'Great' }] }
-        )
-      )
+    for (const row of data.tables) {
+      for (const party of row.bookings) {
+        party.seated = party.startsAt === at(12);
+      }
+    }
+    const fetchMock = vi.fn(async () =>
+      Response.json({
+        status: 'ok',
+        averageRating: 5,
+        total: 1,
+        reviews: [{ rating: 5, text: 'Great', createdAt: at(-1) }],
+      })
     );
+    vi.stubGlobal('fetch', fetchMock);
     vi.setSystemTime(Math.floor(now / 24000) * 24000);
     await act(async () => {
       render(
         <AuthProvider>
-          <Settings.Provider value={{ ...defaults, adaptive: true, target: 80 }}>
+          <Settings.Provider value={{ ...defaults, adaptive: true }}>
             <FrontOfHouse
               display="performance"
               data={data}
@@ -209,10 +317,10 @@ describe('front of house', () => {
         </AuthProvider>
       );
     });
-    expect(screen.getByText('Goal 80', { exact: false })).toBeInTheDocument();
-    expect(screen.getByText('Needs attention')).toBeInTheDocument();
-    expect(screen.getByText('37')).toBeInTheDocument();
-    expect(screen.queryByText('Google reviews')).not.toBeInTheDocument();
+    expect(screen.getByText('Seated covers').parentElement).toHaveTextContent('6');
+    expect(screen.getByText(/Needs attention/)).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/kd/performance', expect.anything());
+    expect(screen.getByText('Great')).toBeInTheDocument();
     expect(screen.queryByText(/spend|revenue|£/i)).not.toBeInTheDocument();
   });
 
@@ -295,6 +403,9 @@ describe('front of house', () => {
     expect(container.querySelector('[data-table="7"] .planned')).toHaveTextContent('Planned');
     expect(container.querySelector('[data-table="23"]')).toHaveTextContent('Off');
     expect(container.querySelectorAll('.diary-times span')).toHaveLength(7);
+    expect(container.querySelectorAll('.arrival-strip span')).toHaveLength(12);
+    expect(screen.getByLabelText('Arriving covers by quarter hour')).toHaveTextContent(/^Covers6$/);
+    expect(screen.getByLabelText('18:30 · 6 covers')).toBeInTheDocument();
     expect(container.querySelector('.now-line')).toBeInTheDocument();
   });
 
@@ -386,7 +497,14 @@ describe('front of house', () => {
     data.activeOrders.inHouse = [];
     const view = (current: typeof data) => (
       <AuthProvider>
-        <FrontOfHouse display="orders" data={current} error={null} lastSuccessfulFetchAt={at(0)} />
+        <DemoFeeds.Provider value={{}}>
+          <FrontOfHouse
+            display="orders"
+            data={current}
+            error={null}
+            lastSuccessfulFetchAt={at(0)}
+          />
+        </DemoFeeds.Provider>
       </AuthProvider>
     );
     const { container, rerender } = render(view(data));
@@ -434,7 +552,7 @@ describe('front of house', () => {
     expect(summary.overdue).toHaveLength(1);
     expect(summary.arrivals).toHaveLength(1);
     expect(summary.turns.map((turn) => turn.ref)).toEqual(['1']);
-    expect(summary.categories).toContainEqual(['Wine', 4]);
+    expect(summary.takeaway[0].items[0]).toMatchObject({ name: 'Wine', quantity: 1 });
   });
 
   it('keeps the next booking visible when the previous party overruns', async () => {
@@ -469,6 +587,7 @@ describe('front of house', () => {
     expect(screen.getByText('5m late')).toBeInTheDocument();
     expect(screen.getByText('19:00')).toBeInTheDocument();
     expect(screen.getByText('No time')).toBeInTheDocument();
+    expect(screen.queryByText(/collected|paid|payment open/i)).not.toBeInTheDocument();
     act(() => vi.advanceTimersByTime(31000));
     expect(screen.queryByText('19:00')).not.toBeInTheDocument();
   });
@@ -492,7 +611,7 @@ describe('front of house', () => {
       );
     });
     expect(screen.getByText('Service checks')).toBeInTheDocument();
-    expect(screen.getByText('Arriving covers')).toBeInTheDocument();
+    expect(screen.getByText('Takeaway cheques')).toBeInTheDocument();
     expect(screen.queryByText('Google reviews')).not.toBeInTheDocument();
   });
 
@@ -512,8 +631,161 @@ describe('front of house', () => {
       );
     });
     expect(screen.getByText('Lovely food')).toBeInTheDocument();
-    expect(screen.getAllByText('Bookings unavailable')).toHaveLength(2);
-    expect(screen.getByText('Wine')).toBeInTheDocument();
+    expect(screen.getByText('Bookings unavailable')).toBeInTheDocument();
+    expect(screen.getAllByText('Wine')).toHaveLength(2);
+  });
+
+  it('groups arrivals on quarter-hour boundaries and hides the strip when offline', async () => {
+    const data = await load();
+    const view = () => (
+      <FrontOfHouse
+        display="service"
+        data={{ ...data }}
+        error={null}
+        lastSuccessfulFetchAt={at(0)}
+      />
+    );
+    const { rerender } = render(view());
+    expect(screen.getByLabelText('18:30 · 6 covers')).toBeInTheDocument();
+    for (const row of data.tables) {
+      for (const booking of row.bookings) {
+        if (booking.startsAt === at(12)) {
+          booking.startsAt = at(15);
+        }
+      }
+    }
+    rerender(view());
+    expect(screen.getByLabelText('18:45 · 6 covers')).toBeInTheDocument();
+    expect(screen.getByLabelText('18:30 · 0 covers')).toBeInTheDocument();
+    data.bookingsStatus = 'stale';
+    rerender(view());
+    expect(screen.queryByLabelText('Arriving covers by quarter hour')).not.toBeInTheDocument();
+  });
+
+  it.each(['orders', 'performance'] as const)(
+    'shows every takeaway continuously on %s',
+    async (display) => {
+      const data = await load();
+      data.activeOrders.takeaway = Array.from({ length: 24 }, (_, index) => ({
+        ...data.activeOrders.takeaway[index % 2],
+        billId: String(index),
+        billRef: String(index + 200),
+      }));
+      const { container } = render(
+        <DemoFeeds.Provider value={{}}>
+          <FrontOfHouse display={display} data={data} error={null} lastSuccessfulFetchAt={at(0)} />
+        </DemoFeeds.Provider>,
+        { wrapper: AuthProvider }
+      );
+      const selector = display === 'orders' ? '.pickup-line' : '.ticket';
+      const cheques = () =>
+        Array.from(container.querySelectorAll(selector)).map(
+          (row) => row.textContent?.match(/#\d+/)?.[0]
+        );
+      const initial = cheques();
+      expect(new Set(initial).size).toBe(24);
+      expect(initial).toContain('#223');
+      act(() => vi.advanceTimersByTime(24000));
+      expect(cheques()).toEqual(initial);
+    }
+  );
+
+  it('uses a rolling review window and includes star-only ratings and anonymous reviews', async () => {
+    const summary = serviceSummary(await load(), now);
+    const reviews = [0, -1, -4320, -4321, -6000].map((offset, index) => ({
+      author: null,
+      createdAt: at(offset),
+      rating: 1,
+      text: index ? 'Review ' + index : '',
+    }));
+    const view = (days: number, time = now) => (
+      <Settings.Provider value={{ ...defaults, reviewDays: days }}>
+        <DemoFeeds.Provider
+          value={{ reviews: { status: 'ok', averageRating: 4.8, total: 104, reviews } }}
+        >
+          <Reviews summary={summary} now={time} />
+        </DemoFeeds.Provider>
+      </Settings.Provider>
+    );
+    const { rerender } = render(view(3), { wrapper: AuthProvider });
+    expect(screen.getByText('3 in the last 3 days')).toBeInTheDocument();
+    expect(screen.getAllByLabelText('1 out of 5')).toHaveLength(3);
+    expect(screen.getAllByText('Anonymous')).toHaveLength(3);
+    expect(screen.getByText('Review 2')).toBeInTheDocument();
+    expect(screen.queryByText('Review 3')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Page 1/)).not.toBeInTheDocument();
+    rerender(view(5));
+    expect(screen.getByText('5 in the last 5 days')).toBeInTheDocument();
+    rerender(view(3, now + 1));
+    expect(screen.getByText('2 in the last 3 days')).toBeInTheDocument();
+    rerender(view(3, now + 4 * 86400000));
+    expect(screen.getByText('No Google reviews in the last 3 days')).toBeInTheDocument();
+  });
+
+  it('only rotates reviews when their rendered content overflows', async () => {
+    const summary = serviceSummary(await load(), now);
+    const { container, rerender } = render(
+      <DemoFeeds.Provider value={{}}>
+        <Reviews summary={summary} now={now} />
+      </DemoFeeds.Provider>,
+      { wrapper: AuthProvider }
+    );
+    const view = (time: number) => (
+      <DemoFeeds.Provider
+        value={{
+          reviews: {
+            status: 'ok',
+            averageRating: 5,
+            total: 1,
+            reviews: [{ author: 'Lee', rating: 5, text: 'Long review', createdAt: at(-2) }],
+          },
+        }}
+      >
+        <Reviews summary={summary} now={time} />
+      </DemoFeeds.Provider>
+    );
+    rerender(view(now));
+    const columns = container.querySelector('.review-columns')!;
+    Object.defineProperties(columns, { clientWidth: { value: 400 }, scrollWidth: { value: 1200 } });
+    rerender(view(now + 1));
+    expect(screen.getByText(/Page 1 of 3/)).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(20000));
+    expect(screen.getByText(/Page 2 of 3/)).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(40000));
+    expect(screen.getByText(/Page 1 of 3/)).toBeInTheDocument();
+  });
+
+  it('replaces an overflowing item list with a till prompt and restores it when space returns', async () => {
+    const data = await load();
+    const view = () => <Cheques summary={serviceSummary(data, now)} now={now} delayed={false} />;
+    const { container, rerender } = render(view());
+    const lines = container.querySelector('.ticket-lines')!;
+    let height = 90;
+    Object.defineProperties(lines, {
+      clientHeight: { get: () => height },
+      scrollHeight: { value: 120 },
+    });
+    rerender(view());
+    expect(lines).toHaveClass('too-long');
+    expect(screen.getByText('Full order on till')).toBeInTheDocument();
+    expect(screen.getByText('#201 Lee')).toBeInTheDocument();
+    height = 140;
+    rerender(view());
+    expect(lines).not.toHaveClass('too-long');
+    expect(screen.queryByText('Full order on till')).not.toBeInTheDocument();
+  });
+
+  it('clears cashed cheques immediately and warns on delayed tickets', async () => {
+    const data = await load();
+    data.activeOrders.takeaway[0].delayed = true;
+    const view = () => <Cheques summary={serviceSummary(data, now)} now={now} delayed={false} />;
+    const { rerender } = render(view());
+    expect(screen.getByText('Check till')).toBeInTheDocument();
+    expect(screen.getByText('#201 Lee')).toBeInTheDocument();
+    data.activeOrders.takeaway = [];
+    rerender(view());
+    expect(screen.queryByText('#201 Lee')).not.toBeInTheDocument();
+    expect(screen.getByText('No open takeaways')).toBeInTheDocument();
   });
 
   it('keeps every cheque visible after the side panels rotate', async () => {

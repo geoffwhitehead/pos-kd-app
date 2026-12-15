@@ -43,7 +43,7 @@ describe("kitchen API proxy", () => {
     }), env, upstream);
     expect(JSON.parse(upstream.mock.calls[0][1].body)).toEqual(status);
     expect((await proxyApi(request("/api/displays"), env, upstream)).status).toBe(404);
-    expect((await proxyApi(request("/api/kd/performance"), env, upstream)).status).toBe(200);
+    expect((await proxyApi(request("/api/kd/performance"), env, upstream)).status).toBe(404);
   });
   it.each(["/api/kd/board/foh", "/api/table-plans"])("allows read-only access to %s", async (path) => {
     const upstream = vi.fn().mockResolvedValue(Response.json({}));

@@ -2,6 +2,7 @@ import type { ActiveOrderCard } from '../types/kitchenDisplay';
 import { minute } from './service';
 
 export const defaultThresholds = { food: 15, call: 30, drinks: 45 };
+type TimerLabel = 'Food' | 'Call' | 'Drinks';
 export type Thresholds = typeof defaultThresholds;
 
 export function orderTimers(
@@ -9,8 +10,13 @@ export function orderTimers(
   now: number,
   limits: Thresholds = defaultThresholds
 ) {
-  const timers: { label: string; minutes: number; tone: string; complete: boolean }[] = [];
-  function add(label: string, from: string | undefined, to: string | undefined, threshold: number) {
+  const timers: { label: TimerLabel; minutes: number; tone: string; complete: boolean }[] = [];
+  function add(
+    label: TimerLabel,
+    from: string | undefined,
+    to: string | undefined,
+    threshold: number
+  ) {
     if (!from) {
       return;
     }

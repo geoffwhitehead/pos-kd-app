@@ -1,13 +1,26 @@
 import { Settings, useManagedScreen } from '../foh/displaySettings';
 import { FrontOfHouse } from '../foh/FrontOfHouse';
 import { displays, getDisplay, Launcher } from '../foh/Launcher';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { LoginScreen } from '../screens/LoginScreen';
 import { KitchenDisplayScreen } from '../screens/KitchenDisplayScreen';
 import { useKitchenDisplayPolling } from '../hooks/useKitchenDisplayPolling';
 
+const Demo = lazy(() => import('../foh/Demo'));
+
 export function App() {
+  if (/^\/foh\/demo(?:\/|$)/.test(window.location.pathname)) {
+    return (
+      <Suspense fallback={null}>
+        <Demo />
+      </Suspense>
+    );
+  }
+  return <LiveApp />;
+}
+
+function LiveApp() {
   const { session, signIn, signOut, status, updateSession } = useAuth();
   const [signInError, setSignInError] = useState<string | null>(null);
   const [isSigningIn, setIsSigningIn] = useState(false);

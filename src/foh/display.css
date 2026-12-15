@@ -8,7 +8,8 @@
   --gold: #ffcd72;
   --red: #ff9888;
   color-scheme: dark;
-  color: #f4f7fb;
+  --text: #f4f7fb;
+  color: var(--text);
   background: var(--base);
   min-height: 100dvh;
   font:
@@ -60,7 +61,8 @@
   align-items: center;
 }
 .foh .mast {
-  gap: 1.2em;
+  gap: 0.85em;
+  white-space: nowrap;
 }
 .foh .mast h1 {
   border-left: 1px solid var(--line);
@@ -119,7 +121,8 @@
   font-size: 0.98em;
 }
 .foh .metrics strong {
-  font-size: 2.1em;
+  font-size: 1.75em;
+  white-space: nowrap;
   letter-spacing: -0.04em;
 }
 .foh .panels {
@@ -129,11 +132,21 @@
   grid-template-rows: minmax(0, 1fr);
 }
 .foh .performance {
-  grid-template-columns: 1.25fr 1fr;
-  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
 }
-.foh .performance > :first-child {
-  grid-column: 1 / -1;
+.foh .performance.few-pickups {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+}
+.foh .performance.no-pickups {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.foh .no-tickets {
+  text-align: center;
+  color: var(--dim);
+}
+.foh .performance .panel > header {
+  height: 2.5em;
+  padding: 0 0.85em;
 }
 .foh .panel {
   border-radius: 0.68em;
@@ -200,8 +213,7 @@
 .foh .row + .row {
   border-top: 1px solid var(--line);
 }
-.foh .row :is(strong, span, small, b),
-.foh .mix > span {
+.foh .row :is(strong, span, small, b) {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -213,74 +225,166 @@
 .foh small {
   font-size: 0.88em;
 }
-.foh .chart {
-  display: flex;
-  gap: 1em;
-  padding: 0.75em 1.2em;
+.foh .tickets {
   flex: 1;
-  min-height: 0;
-  background: repeating-linear-gradient(to top, transparent 0 24.8%, var(--line) 24.8% 25%);
-}
-.foh .chart > div {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 0.22em;
-}
-.foh .chart i {
-  width: 80%;
-  min-height: 2px;
-  border-radius: 0.27em 0.27em 0 0;
-  background: var(--blue);
-}
-.foh .chart > div:nth-child(-n + 2) i {
-  background: var(--mint);
-}
-.foh .mix {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 1fr 2.8em;
-}
-.foh .mix i {
-  display: block;
-  height: 0.45em;
-  border-radius: 2em;
-  background: var(--line);
-}
-.foh .mix i i {
-  background: var(--mint);
-}
-.foh .mix strong {
-  text-align: right;
-}
-.foh .feedback {
-  padding: 1.15em;
+  gap: 0.45em;
+  padding: 0.45em;
   min-height: 0;
+  background: var(--base);
+}
+.foh .ticket {
+  container-type: size;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: 0.48em;
+  background: color-mix(in srgb, currentColor 5%, var(--panel));
+  border-left: 0.23em solid;
+  border-radius: 0.35em;
   overflow: hidden;
+  padding: 0.4em 0.62em;
 }
-.foh .feedback b {
-  letter-spacing: 0.15em;
+.foh .ticket-top,
+.foh .ticket-info,
+.foh .ticket-lines > div {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  line-height: 1.23;
 }
-.foh blockquote {
-  font:
-    1.16em/1.32 Georgia,
-    serif;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-  overflow: hidden;
+.foh .ticket-top {
+  font-size: min(1.12em, 14cqh, 7cqw);
+}
+.foh .ticket-top strong {
+  font-size: 1.24em;
+  white-space: nowrap;
+}
+.foh .ticket-info {
+  justify-content: space-between;
+  font-size: min(0.92em, 11cqh, 6cqw);
+  margin-bottom: 0.25em;
+}
+.foh .ticket-info span,
+.foh .ticket-lines b,
+.foh .ticket-summary {
+  color: var(--dim);
+}
+.foh .ticket-lines,
+.foh .ticket-summary {
+  font-size: min(1.06em, 12cqh, 6.8cqw);
+}
+.foh .ticket-lines {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.foh .ticket-lines > div {
+  align-items: baseline;
+}
+.foh .ticket-lines span {
+  color: var(--text);
   overflow-wrap: anywhere;
 }
-.foh .feedback span {
-  color: var(--dim);
-  white-space: nowrap;
+.foh .ticket-lines.too-long > div {
+  visibility: hidden;
+}
+.foh .ticket-lines .ticket-summary {
+  position: absolute;
+  inset: 0;
+  font-size: inherit;
+}
+.foh .ticket-top b {
+  color: var(--text);
   overflow: hidden;
+  white-space: nowrap;
   text-overflow: ellipsis;
+}
+.foh .summary-only {
+  gap: 0.24em;
+}
+.foh .summary-only .ticket {
+  justify-content: center;
+  padding: 0 0.45em;
+}
+.foh .summary-only .ticket-top {
+  font-size: min(1.15em, 32cqh, 7.6cqw);
+}
+.foh .summary-only .ticket-info {
+  font-size: min(1em, 29cqh, 7cqw);
+  margin-bottom: 0;
+}
+.foh .review-summary,
+.foh .urgent-summary {
+  font-size: 0.88em;
+  padding: 0.62em 1em;
+  background: var(--base);
+}
+.foh .review-summary {
+  display: flex;
+  justify-content: space-between;
+  color: var(--dim);
+}
+.foh .review-summary b {
+  color: var(--mint);
+}
+.foh .review-viewport {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  container-type: inline-size;
+}
+.foh .review-columns {
+  height: 100%;
+  column-count: 1;
+  column-fill: auto;
+  column-gap: 0;
+}
+@container (min-width: 40em) {
+  .foh .review-columns {
+    column-count: 2;
+  }
+}
+@container (min-width: 66em) {
+  .foh .review-columns {
+    column-count: 3;
+  }
+}
+.foh .review-columns article {
+  padding: 0.85em;
+  border-bottom: 1px solid var(--line);
+  break-inside: avoid;
+  overflow-wrap: anywhere;
+}
+.foh .review-columns article > div {
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+}
+.foh .review-columns article:has(blockquote) > div {
+  break-after: avoid;
+}
+.foh .review-columns b {
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.foh .review-columns :is(time, strong) {
+  font-size: 0.86em;
+}
+.foh .review-columns strong {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.foh .review-columns time {
+  color: var(--dim);
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.foh .review-columns blockquote {
+  font:
+    1.09em/1.32 Georgia,
+    serif;
+  margin-top: 0.4em;
+  white-space: pre-line;
 }
 .foh.launcher {
   display: grid;
@@ -335,14 +439,6 @@
 .foh.board {
   font-size: calc(min(1.24vw, 2.22vh) * var(--display-scale, 1));
 }
-.foh .stat strong {
-  margin-left: auto;
-  font-size: 1.25em;
-}
-.foh .stat .muted {
-  width: 4em;
-  text-align: right;
-}
 [data-display-theme='light'] .foh {
   --base: #e7edf3;
   --panel: white;
@@ -353,7 +449,7 @@
   --gold: #895100;
   --red: #ae2720;
   color-scheme: light;
-  color: #102837;
+  --text: #102837;
 }
 [data-display-theme='light'] .foh :is(.panel > header, .page-number, .live) {
   background: #edf4f7;
@@ -364,8 +460,8 @@
 
 /* Live boards keep their full height for tables. Only the side lists page. */
 .foh.live-board {
-  grid-template-rows: 3em minmax(0, 1fr);
-  gap: 0.62em;
+  grid-template-rows: 2.75em 3.25em minmax(0, 1fr);
+  gap: 0.48em;
   padding: 0.55em 1.1em 0.86em;
   --pink: #ff91a5;
   --floor: color-mix(in srgb, var(--dim) 10%, var(--panel));
@@ -382,7 +478,7 @@
 }
 .foh .board-key {
   display: flex;
-  gap: 1.12em;
+  gap: 0.78em;
   font-size: 0.82em;
   color: var(--dim);
   white-space: nowrap;
@@ -444,6 +540,23 @@
 .foh .arrival-line.behind {
   box-shadow: inset 0.19em 0 var(--red);
 }
+.foh .pickup-list {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+}
+.foh .pickup-line {
+  container-type: size;
+}
+.foh .pickup-line > div {
+  font-size: min(1em, 30cqh);
+}
+.foh .pickup-list.dense .pickup-line > div {
+  font-size: min(0.96em, 52cqh);
+}
+.foh .pickup-list.dense .pickup-line small {
+  display: none;
+}
 .foh .pickup-line > div:first-child {
   flex-shrink: 0;
 }
@@ -479,6 +592,7 @@
   --gutter: 4.85em;
   --inset: 0.85em;
 }
+.foh .arrival-strip,
 .foh .diary-head,
 .foh .diary-row {
   display: grid;
@@ -490,6 +604,31 @@
   align-items: center;
   font-size: 1em;
 }
+.foh .arrival-strip {
+  height: 1.75em;
+  align-items: center;
+}
+.foh .arrival-strip > div {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  height: 100%;
+}
+.foh .arrival-strip span {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-left: 1px solid var(--line);
+  font-weight: 700;
+  isolation: isolate;
+}
+.foh .arrival-strip i {
+  position: absolute;
+  inset: auto 2px 0;
+  background: color-mix(in srgb, currentColor 24%, transparent);
+  box-shadow: inset 0 -2px currentColor;
+  z-index: -1;
+}
+.foh .arrival-strip > b,
 .foh .diary-head > b {
   padding-left: 0.83em;
   font-size: 0.89em;
@@ -607,6 +746,9 @@
   font-size: min(0.94em, 68cqh);
   line-height: 1;
 }
+.foh .bar-text strong {
+  flex-shrink: 0.3;
+}
 .foh .bar-text strong,
 .foh .bar-text span {
   overflow: hidden;
@@ -721,7 +863,7 @@
   letter-spacing: -0.05em;
 }
 .foh .table-tile strong {
-  font-size: min(1.36em, 32cqh, 11cqw);
+  font-size: min(1.26em, 30cqh, 9cqw);
   letter-spacing: -0.035em;
   color: var(--tone);
 }
@@ -762,5 +904,132 @@
       background-color 0.33s,
       box-shadow 0.33s,
       border-color 0.33s;
+  }
+}
+
+.foh.launcher p a {
+  display: inline-block;
+  background: none;
+  color: var(--mint);
+  padding: 0.5em 0;
+  border: 0;
+}
+.foh .demo-label {
+  font-size: 0.8em;
+  color: var(--gold);
+  letter-spacing: 0.1em;
+}
+.foh .mast :is(.warning, .demo-label) ~ .date {
+  display: none;
+}
+.foh .pressure,
+.foh .attention {
+  background: var(--panel);
+  border-radius: 0.52em;
+  display: flex;
+  align-items: center;
+}
+.foh .pressure {
+  gap: 1.45em;
+  padding: 0 1.2em;
+}
+.foh .pressure span {
+  color: var(--dim);
+  white-space: nowrap;
+}
+.foh .pressure strong {
+  margin-left: 0.25em;
+  font-size: 1.45em;
+  color: var(--mint);
+  vertical-align: middle;
+}
+.foh .pressure div {
+  margin-left: auto;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.foh .attention > div {
+  display: grid;
+  gap: 0.16em;
+  flex: 1;
+  min-width: 0;
+  padding: 0 0.85em;
+}
+.foh .attention > div + div {
+  border-left: 1px solid var(--line);
+}
+.foh .attention b {
+  color: var(--dim);
+  font-size: 0.76em;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.foh .attention span {
+  display: flex;
+  gap: 0.7em;
+  white-space: nowrap;
+  font-size: 1em;
+}
+.foh .attention strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.foh .attention small {
+  font-size: 0.83em;
+  color: inherit;
+}
+.foh :is(.diary-body, .table-floor) h2 span {
+  margin-left: auto;
+  padding-right: 1em;
+  letter-spacing: 0.03em;
+}
+.foh .bar-text em {
+  color: var(--gold);
+  font-size: 0.87em;
+  font-style: normal;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.foh .booking-bar.large-party::before {
+  border-left-width: 0.38em;
+}
+.foh .changed {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
+}
+.foh .table-tile .seating-age {
+  font-size: min(0.81em, 7cqw, 21cqh);
+  margin-right: auto;
+}
+.foh .table-tile b {
+  flex-shrink: 0;
+}
+.foh .collection-side.compact .panel:first-of-type {
+  flex: 1.4;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .foh.board > * {
+    animation: foh-shift 480s steps(1) infinite;
+  }
+  .foh .changed {
+    animation: foh-highlight 1.5s ease-in-out 3;
+  }
+}
+@keyframes foh-shift {
+  25% {
+    translate: 2px -2px;
+  }
+  50% {
+    translate: 0 2px;
+  }
+  75% {
+    translate: -2px 0;
+  }
+}
+@keyframes foh-highlight {
+  50% {
+    outline-color: transparent;
   }
 }

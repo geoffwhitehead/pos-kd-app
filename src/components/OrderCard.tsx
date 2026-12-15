@@ -69,10 +69,6 @@ export function OrderCard({
             }}
           >
             {order.displayRef}
-            {order.paidAt ? (
-              <small> · Paid · {order.billId.slice(-5)}</small>
-            ) : null}
-            {order.stale ? <small> · Check till</small> : null}
           </strong>
         </div>
         <span

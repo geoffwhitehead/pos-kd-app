@@ -1,3 +1,4 @@
+import { LiveChanges, seatingMinutes } from './changes';
 import { floorLayout } from './floorLayout';
 import { useDisplayFeed } from './useDisplayFeed';
 import { useContext } from 'react';
@@ -13,15 +14,16 @@ function signal(
   now: number,
   limits: Thresholds,
   available: boolean,
-  delayed: boolean
+  delayed: boolean,
+  hadCheque: boolean
 ): Signal {
-  const { order, joinedOrder, seated, next, due, planned, conflict, deadline } = row;
+  const { order, joinedOrder, seated, next, due, planned, conflict, actionAt } = row;
   const bookingName = seated?.reservationName || '';
-  if (delayed || order?.stale || (!order && joinedOrder?.stale)) {
+  if (delayed || order?.delayed || joinedOrder?.delayed) {
     return { tone: 'unknown', prompt: 'Check till', detail: 'Updates delayed' };
   }
   if (conflict && available) {
-    return { tone: 'alert', prompt: 'Check link', detail: 'Verify booking' };
+    return { tone: 'alert', prompt: 'Check diary', detail: 'Verify seating' };
   }
   if (!order && joinedOrder) {
     return {
@@ -31,7 +33,7 @@ function signal(
       secondary: seated?.covers + 'p',
     };
   }
-  const turn = Math.ceil((deadline - now) / minute);
+  const turn = Math.ceil((actionAt - now) / minute);
   if (!order && !seated) {
     if (!available) {
       return { tone: 'unknown', prompt: '—', detail: 'Diary offline' };
@@ -78,26 +80,37 @@ function signal(
       ? orderStatus(order)
       : 'Seated';
   const turning =
-    turn <= 15
-      ? 'Turn ' + (turn < 0 ? Math.abs(turn) + 'm late' : turn === 0 ? 'now' : turn + 'm')
+    turn <= 15 || row.requiresTable
+      ? (row.requiresTable ? 'Next ' : 'End ') +
+        (turn < 0 ? Math.abs(turn) + 'm late' : turn === 0 ? 'now' : turn + 'm')
       : '';
   if (turning && (turn <= 0 || first?.tone !== 'red')) {
     return {
-      tone: turn <= 0 ? 'alert' : 'check',
+      tone: row.requiresTable && (row.tight || turn <= 5) ? 'alert' : 'check',
       prompt: turning,
       detail,
-      secondary: next ? 'Next ' + clock(next.startsAt) : first ? title(first) : bookingName,
+      secondary: row.requiresTable && row.tight ? 'Tight turn' : first ? title(first) : bookingName,
     };
   }
   if (!order) {
-    const since = seated?.seatedAt
-      ? Math.floor((now - Date.parse(seated.seatedAt)) / minute)
-      : null;
+    const since = seatingMinutes(row, now);
+    const missing = !hadCheque && since !== null && since >= 5 && since < 20;
     return {
-      tone: since != null && since >= 5 ? 'check' : 'ok',
-      prompt: since != null && since >= 5 ? 'No bill ' + since + 'm' : 'Seated',
-      detail: bookingName || 'No cheque',
+      tone: missing ? 'check' : hadCheque ? 'linked' : 'ok',
+      prompt: missing ? 'No bill ' + since + 'm' : hadCheque ? 'Check diary' : 'Seated',
+      detail: hadCheque ? 'Bill cleared' : bookingName || 'No open bill',
       secondary: seated?.covers + 'p',
+    };
+  }
+  if (!order.firstDrinkAt && order.foodOrderedAt && (!first || first.tone === 'mint')) {
+    return {
+      tone:
+        (seatingMinutes(row, now) ?? (now - Date.parse(order.createdAt)) / minute) >= 5
+          ? 'check'
+          : 'ok',
+      prompt: 'No drinks',
+      detail,
+      secondary: first ? title(first) : bookingName,
     };
   }
   const otherTable = seated?.tableRefs?.filter((ref) => ref !== row.ref).join(' + ');
@@ -131,6 +144,7 @@ export function TableGrid({
   delayed: boolean;
 }) {
   const limits = useContext(Settings);
+  const changes = useContext(LiveChanges);
   const plan = useDisplayFeed('table-plans', limits.useTablePlan);
   const floors = floorLayout(summary, plan?.data?.layouts);
   if (!floors.length) {
@@ -151,7 +165,10 @@ export function TableGrid({
       {floors.map((floor) => (
         <div key={floor.name} className="table-floor">
           <h2>
-            {floor.name}
+            {floor.name}{' '}
+            <span>
+              {floor.occupied} / {floor.enabled} occupied
+            </span>
             {limits.useTablePlan && !floor.positions ? <small> · Fixed grid</small> : null}
           </h2>
           <div
@@ -167,17 +184,21 @@ export function TableGrid({
                 now,
                 limits,
                 summary.bookingsAvailable,
-                delayed
+                delayed,
+                Boolean(row.seated && changes.hadCheque.has(row.seated.id))
               );
+              const since = seatingMinutes(row, now);
+              const recent = changes.orders.has(row.ref);
               return (
                 <article
-                  className={'table-tile ' + tone}
+                  className={'table-tile ' + tone + (recent ? ' changed' : '')}
                   key={row.ref}
                   data-table={row.ref}
                   style={floor.positions?.get(row.ref)}
                 >
                   <div>
                     <b>{row.ref}</b>
+                    {since !== null ? <small className="seating-age">{since}m</small> : null}
                     <strong>{prompt}</strong>
                   </div>
                   <div>

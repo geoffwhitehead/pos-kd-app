@@ -4,7 +4,6 @@ const routes = new Set([
   "GET /api/kd/board/foh",
   "GET /api/table-plans",
   "GET /api/kd/reviews",
-  "GET /api/kd/performance",
   "POST /api/kd/screen",
   "POST /api/kd/collection-recommendation",
   "POST /api/security/pair",
