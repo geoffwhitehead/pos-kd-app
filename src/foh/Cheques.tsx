@@ -1,32 +1,71 @@
 import { useContext, useLayoutEffect, useRef, useState } from 'react';
 import { formatServiceClockTime as clock } from '../lib/time';
-import type { ActiveOrderCard } from '../types/kitchenDisplay';
+import type { ActiveOrderCard, KitchenItem } from '../types/kitchenDisplay';
 import { LiveChanges } from './changes';
 import { age, countdown, minute, type Summary } from './service';
 
-function chequeLines(order: ActiveOrderCard) {
-  const lines = new Map<string, { label: string; quantity: number }>();
+type PrintGroup = {
+  label: string;
+  position: number;
+  total: number;
+  items: Map<string, KitchenItem>;
+};
+
+function ticketGroups(order: ActiveOrderCard) {
+  const groups = new Map<string, PrintGroup>();
   for (const item of order.items) {
+    const label = (item.printCategoryLabel || item.printCategory || 'Other').toUpperCase();
+    const category = item.printCategoryId || label;
+    let group = groups.get(category);
+    if (!group) {
+      group = {
+        label,
+        position: item.printCategoryOrder ?? Number.MAX_SAFE_INTEGER,
+        total: 0,
+        items: new Map(),
+      };
+      groups.set(category, group);
+    }
     const key = JSON.stringify([
       item.name,
       item.modifiers,
       item.printMessage,
       item.offerInstanceId,
+      item.offerShortName,
+      item.offerName,
     ]);
-    const existing = lines.get(key);
+    const existing = group.items.get(key);
     if (existing) {
       existing.quantity += item.quantity;
     } else {
-      lines.set(key, {
-        label: [item.name, ...item.modifiers, item.printMessage].filter(Boolean).join(' · '),
-        quantity: item.quantity,
-      });
+      group.items.set(key, { ...item });
     }
+    group.total += item.quantity;
   }
-  return [...lines.values()];
+  return [...groups.values()].sort((left, right) => left.position - right.position);
 }
 
-function ItemList({ lines }: { lines: ReturnType<typeof chequeLines> }) {
+function Dish({ item }: { item: KitchenItem }) {
+  const offer = item.offerInstanceId || item.offerName || item.offerShortName;
+  const code = item.offerShortName?.replace(/\s+/g, '').slice(0, 3).toUpperCase() || 'OFR';
+  return (
+    <div className="ticket-dish">
+      <div>
+        <span>
+          {item.name}
+          {offer ? ' (' + code + ')' : null}
+        </span>
+        <b>{item.quantity}</b>
+      </div>
+      {item.modifiers.map((modifier, index) => (
+        <small key={index}>– {modifier}</small>
+      ))}
+      {item.printMessage ? <small className="gold">{item.printMessage}</small> : null}
+    </div>
+  );
+}
+
+function ItemList({ groups }: { groups: PrintGroup[] }) {
   const list = useRef<HTMLDivElement>(null);
   const [overflow, setOverflow] = useState(false);
   useLayoutEffect(() => {
@@ -46,17 +85,26 @@ function ItemList({ lines }: { lines: ReturnType<typeof chequeLines> }) {
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [lines]);
+  }, [groups]);
 
   return (
     <div ref={list} className={'ticket-lines' + (overflow ? ' too-long' : '')}>
-      {lines.map(({ label, quantity }, index) => (
-        <div key={index}>
-          <b>{quantity}×</b>
-          <span>{label}</span>
+      <div className="ticket-body">
+        {groups.map((group, index) => (
+          <div key={index}>
+            <div className="ticket-category">{group.label}</div>
+            {[...group.items.values()].map((item) => (
+              <Dish key={item.billItemId} item={item} />
+            ))}
+          </div>
+        ))}
+      </div>
+      {overflow ? (
+        <div className="ticket-summary">
+          <b>Full order on till</b>
+          <span>{groups.map((group) => group.label + ' × ' + group.total).join(' · ')}</span>
         </div>
-      ))}
-      {overflow ? <small className="ticket-summary">Full order on till</small> : null}
+      ) : null}
     </div>
   );
 }
@@ -102,11 +150,12 @@ function Ticket({
               ? countdown(order.collectionAt, now)
               : age(order.createdAt, now) + ' open'}
         </b>
+        {compact ? null : <span>In {clock(order.createdAt)}</span>}
         <span>
           {quantity} {quantity === 1 ? 'item' : 'items'}
         </span>
       </div>
-      {compact ? null : <ItemList lines={chequeLines(order)} />}
+      {compact ? null : <ItemList groups={ticketGroups(order)} />}
     </article>
   );
 }
@@ -125,9 +174,10 @@ export function Cheques({
     return <div className="no-tickets">No open takeaways</div>;
   }
   const count = takeaway.length;
-  const columns = count === 1 ? 1 : count <= 6 ? 2 : Math.max(3, Math.ceil(Math.sqrt(count / 3)));
+  const columns =
+    count <= 2 ? 1 : count <= 4 ? 2 : count <= 9 ? 3 : Math.max(4, Math.ceil(Math.sqrt(count / 2)));
   const rows = Math.ceil(count / columns);
-  const compact = count > 9;
+  const compact = count > 16;
   return (
     <section className="panel">
       <header>

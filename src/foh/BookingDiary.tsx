@@ -1,8 +1,9 @@
-import { flags, LiveChanges } from './changes';
+import { BookingSymbols, bookingSymbols } from './BookingSymbols';
+import { LiveChanges } from './changes';
 import { Fragment, useContext } from 'react';
 import { formatServiceClockTime as clock } from '../lib/time';
 import type { BookingSegment } from '../types/kitchenDisplay';
-import { covers, minute, type Summary } from './service';
+import { covers, largePartySize, minute, type Summary } from './service';
 
 type Table = Summary['tables'][number];
 const period = 180 * minute;
@@ -131,7 +132,7 @@ function Track({
             const start = split && onRight ? nowX : left;
             const end = split && !onRight ? nowX : right;
             const width = end - start;
-            const markers = 'id' in slot ? flags(slot) : [];
+            const markers = 'id' in slot ? bookingSymbols(slot) : [];
             const showTime = width >= (joined || markers.length > 0 || late > 0 ? 41 : 30);
             return (
               <div
@@ -140,7 +141,7 @@ function Track({
                   tone +
                   (joined ? ' joined' : '') +
                   (changes.bookings.has(key) ? ' changed' : '') +
-                  (slot.covers && slot.covers >= 6 ? ' large-party' : '')
+                  (slot.covers && slot.covers >= largePartySize ? ' large-party' : '')
                 }
                 key={key}
                 aria-label={details}
@@ -160,9 +161,7 @@ function Track({
                 >
                   <b>{slot.covers}p</b>
                   {width > 8 ? <strong>{description}</strong> : null}
-                  {markers.length ? (
-                    <em>{(width < 35 ? markers.slice(0, 1) : markers).join(' · ')}</em>
-                  ) : null}
+                  <BookingSymbols markers={markers} />
                   {joined ? <span>{label}</span> : null}
                   {showTime ? (
                     <span>

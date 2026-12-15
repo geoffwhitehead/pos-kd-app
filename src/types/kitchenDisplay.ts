@@ -13,6 +13,9 @@ export type KitchenItem = {
   name: string;
   quantity: number;
   printCategory: string | null;
+  printCategoryId?: string;
+  printCategoryLabel?: string;
+  printCategoryOrder?: number;
   course: string | null;
   addedAt?: string;
   modifiers: string[];

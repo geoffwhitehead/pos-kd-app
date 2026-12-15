@@ -7,6 +7,7 @@ import { tradingDay } from '../lib/time';
 import { sortServiceBoardRows } from '../lib/sort';
 
 export const minute = 60000;
+export const largePartySize = 6;
 
 export function age(time: string, now: number) {
   return Math.max(0, Math.floor((now - Date.parse(time)) / minute)) + 'm';
@@ -177,7 +178,7 @@ export function serviceSummary(data: KitchenDisplayResponse, now: number) {
     takeaway,
     arrivals,
     largeParties: arrivals.filter(
-      (party) => (party.covers ?? 0) >= 6 && Date.parse(party.startsAt) >= now
+      (party) => (party.covers ?? 0) >= largePartySize && Date.parse(party.startsAt) >= now
     ),
     seatedParties: [...parties.values()].filter((party) => party.seated),
     late: arrivals.filter((booking) => Date.parse(booking.startsAt) < now),

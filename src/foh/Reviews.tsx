@@ -90,9 +90,21 @@ function ReviewPages({ reviews }: { reviews: DisplayReview[] }) {
   );
 }
 
-export function Reviews({ summary, now }: { summary: Summary; now: number }) {
+export function Reviews({
+  summary,
+  now,
+  hidden = false,
+}: {
+  summary: Summary;
+  now: number;
+  hidden?: boolean;
+}) {
   const feed = useDisplayFeed('reviews');
   const { adaptive, reviewDays } = useContext(Settings);
+  // Keep the feed on its normal polling interval when the queue fluctuates.
+  if (hidden) {
+    return null;
+  }
   const { inHouse, calls, overdue, turns, bookingsAvailable, late } = summary;
   const urgent = adaptive && Boolean(late.length || overdue.length || turns.length);
   if (feed?.status === 'ok') {

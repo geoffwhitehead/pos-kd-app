@@ -6,7 +6,7 @@ Deploy the bookings API first, then the POS server, display Worker and Backoffic
 
 1. Set the Chromebox to extended desktop. Open `/foh` on the kitchen display host and pair once with a POS device code from Backoffice.
 2. Choose **Arrange across displays** in Chrome and allow window management and pop-ups. The launcher opens up to three windows, from left to right. With two monitors it opens service and orders. The individual links also work.
-3. Double-click a board for full screen. The Nomi wordmark returns to the launcher.
+3. Double-click a board for full screen. Select the clock to return to the launcher.
 4. In Backoffice, open **Devices** and find **Kitchen and front of house displays**. Name each window for its physical location. Open a different starting path for each monitor. Backoffice identifies each window by the paired device and starting path, even after changing its assigned view.
 
 | Starting path | Default view |
@@ -28,8 +28,8 @@ Hours use London time. The default live window runs from 10:00 to 23:00. Equal s
 - Kitchen notes are excluded from calls. Timers use item and call timestamps. No readiness or serving time is assumed.
 - Takeaways show the promised time while the cheque is open. Payment clears the order, even for prepayments. There is no separate collection step. A late order stays visible while unpaid, subject to the six-hour stale snapshot filter measured from the latest order update, server refresh or collection time.
 - Overflowing diary lists rotate every 12 seconds. Takeaway lists never rotate. A warning appears if polling fails or no update arrives for 30 seconds. Missing diary data suppresses arrival counts. **Check till sync** means an updated till has gone over three minutes without refreshing an open cheque. Older tills cannot report this. **Stale** means the screen itself has lost contact or has no recent board update.
-- Arrival counts cover the next 15, 30 and 60 minutes. Late parties appear separately. **Today** means booked on the service day. **Large** means at least six guests. Changes compare consecutive available diary updates. Only confirmed cancellations are labelled cancelled.
-- The number beside the table is seating age in minutes. **End** is the planned departure. **Next** means another booking needs the table. A gap under ten minutes is a tight turn. It is flagged up to 30 minutes ahead.
+- Arrival counts cover the next 15, 30 and 60 minutes. Late parties appear separately. The gold symbols indicate accessibility needs, a birthday, another celebration, a special request, six or more guests and a booking made on the day of service. The access symbol flags a recorded need. Check the booking for details and seating arrangements. Changes compare consecutive available diary updates. Only confirmed cancellations are labelled cancelled.
+- Each heatmap cell shows the table number and minutes seated at top left, with the highest priority alert at top right. The middle row shows service stage and minutes since the last drinks order. The bottom row shows planned departure (**End**) and the next reservation (**Next**) or unfilled slot (**Plan**). A dash means no time is available. Guest names stay in the diary. A gap under ten minutes is a tight turn. It is flagged up to 30 minutes ahead.
 
 | Timer | Amber | Red | Stops or resets |
 | --- | ---: | ---: | --- |
@@ -43,7 +43,9 @@ Backoffice sets red thresholds for each screen. Amber starts at two thirds of th
 
 Seated and expected covers come from the diary. The table service screen handles dine-in orders. Both screens keep all open takeaways visible in collection order. A past collection time does not confirm that an order was collected.
 
-The overview shows collection time, customer name, cheque reference and item count. When the whole item list fits, the ticket also shows the dishes. Longer orders direct staff to the till. Above nine takeaways the board switches to compact summaries. The review area expands when four or fewer takeaways remain.
+The overview shows collection time, customer name, cheque reference and item count. Tickets show the time the order came in and group dishes in kitchen print category order. Quantities align on the right. Modifiers and notes sit beneath each dish. Longer orders show category totals and direct staff to the till. With 17 or more open takeaways, all tickets switch to summaries.
+
+Reviews expand as cheques clear. At ten open takeaways the cheques fill the screen. Reviews return automatically below ten.
 
 **Google reviews (days)** in Backoffice sets a rolling window of 1 to 14 days, defaulting to 72 hours. The panel counts all reviews written in that window, including ratings without text. Dates use London time. The overall Google rating and count are separate. If the reviews overflow, numbered pages advance every 20 seconds. Urgent checks can appear alongside the reviews. A failed or disabled feed shows service checks with a status message. A successful feed with no recent reviews says so.
 

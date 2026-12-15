@@ -48,6 +48,25 @@ function item(group: string, quantity: number, offset: number, bar = false) {
   };
 }
 
+function takeawayItem(dish: string, quantity: number, added: number) {
+  const categories = ['Starters', 'Mains', 'Sides'];
+  const displayOrder = /satay|rolls|soup|crackers|skewers|squid|tempura|toast|fish cakes/i.test(
+    dish
+  )
+    ? 0
+    : /^(Jasmine|Coconut|Sticky|Egg fried) rice$/i.test(dish)
+      ? 2
+      : 1;
+  const name = categories[displayOrder];
+  return {
+    ...item(dish, quantity, added),
+    printCategory: { id: name, shortName: name, name, displayOrder },
+    groupLabel: name,
+    modifiers: dish === 'Crispy duck' ? ['Extra sauce'] : [],
+    printMessage: dish === 'Tofu green curry' ? 'Mild please' : undefined,
+  };
+}
+
 export function demoBoard(elapsed: number) {
   const now = saturday + elapsed;
   const tables = names.map((_, index) => ({
@@ -279,7 +298,7 @@ export function demoBoard(elapsed: number) {
       updatedAt: at(added),
       hasOpenBill: true,
       collectionAt: collection === null ? undefined : at(collection),
-      items: dishes.map(([dish, quantity]) => item(dish, quantity, added)),
+      items: dishes.map(([dish, quantity]) => takeawayItem(dish, quantity, added)),
     };
   });
   if (elapsed >= 96000) {

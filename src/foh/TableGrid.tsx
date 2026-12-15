@@ -8,129 +8,118 @@ import { minute, orderStatus, type Summary } from './service';
 import { orderTimers, type Thresholds } from './timers';
 
 type Table = Summary['tables'][number];
-type Signal = { tone: string; prompt: string; detail: string; secondary?: string };
-function signal(
+function tableState(
   row: Table,
   now: number,
   limits: Thresholds,
   available: boolean,
   delayed: boolean,
   hadCheque: boolean
-): Signal {
-  const { order, joinedOrder, seated, next, due, planned, conflict, actionAt } = row;
-  const bookingName = seated?.reservationName || '';
+) {
+  const { order, joinedOrder, seated, next, due, conflict, actionAt } = row;
+  const since = seatingMinutes(row, now);
+  const plan = !row.occupied && row.enabled && !next ? row.planned[0] : null;
+  const schedule = {
+    since,
+    end: seated && !conflict ? clock(seated.endsAt) : '—',
+    next: next ? clock(next.startsAt) : plan ? clock(plan.startsAt) : '—',
+    planned: Boolean(plan),
+  };
+  const empty = { ...schedule, drinks: '—', drinkTone: '', alert: '' };
   if (delayed || order?.delayed || joinedOrder?.delayed) {
-    return { tone: 'unknown', prompt: 'Check till', detail: 'Updates delayed' };
+    return { ...empty, tone: 'unknown', alert: 'Check till', stage: 'Sync delayed' };
   }
   if (conflict && available) {
-    return { tone: 'alert', prompt: 'Check diary', detail: 'Verify seating' };
+    return { ...empty, tone: 'alert', alert: 'Check diary', stage: 'Unconfirmed' };
   }
-  if (!order && joinedOrder) {
-    return {
-      tone: 'linked',
-      prompt: 'With T' + joinedOrder.displayRef,
-      detail: bookingName || 'Joined party',
-      secondary: seated?.covers + 'p',
-    };
-  }
-  const turn = Math.ceil((actionAt - now) / minute);
-  if (!order && !seated) {
+  if (!row.occupied) {
     if (!available) {
-      return { tone: 'unknown', prompt: '—', detail: 'Diary offline' };
+      return { ...empty, tone: 'unknown', stage: 'Diary offline' };
     }
     if (due) {
-      return {
-        tone: 'late-party',
-        prompt: clock(due.startsAt),
-        detail: due.reservationName || 'Expected',
-        secondary: Math.max(1, Math.floor((now - Date.parse(due.startsAt)) / minute)) + 'm late',
-      };
+      const late = Math.max(1, Math.floor((now - Date.parse(due.startsAt)) / minute));
+      return { ...empty, tone: 'late-party', stage: 'Expected', alert: late + 'm late' };
     }
     if (!row.enabled) {
-      return { tone: 'idle', prompt: 'Off', detail: 'Inactive' };
-    }
-    if (planned.length && (!next || planned[0].startsAt < next.startsAt)) {
-      return {
-        tone: 'idle',
-        prompt: clock(planned[0].startsAt),
-        detail: planned[0].needsReview ? 'Check plan' : 'Planned',
-        secondary: planned[0].covers + 'p',
-      };
+      return { ...empty, tone: 'idle', stage: 'Inactive' };
     }
     return {
-      tone: 'idle',
-      prompt: next ? clock(next.startsAt) : '',
-      detail: next?.reservationName || (next ? 'Next booking' : 'No booking'),
-      secondary: next ? next.covers + 'p' : '',
+      ...empty,
+      tone: plan?.needsReview ? 'check' : 'idle',
+      stage: next ? 'Reserved' : plan ? 'Planned' : 'Free',
+      alert: plan?.needsReview ? 'Check plan' : '',
     };
   }
-  const timers = order ? orderTimers(order, now, limits).filter((timer) => !timer.complete) : [];
-  const rank = (tone: string) => (tone === 'red' ? 2 : tone === 'gold' ? 1 : 0);
-  timers.sort((a, b) => rank(b.tone) - rank(a.tone));
-  const [first, second] = timers;
-  const title = (timer: typeof first) =>
-    (timer.label === 'Drinks' ? 'Drinks' : timer.label === 'Food' ? 'No food' : 'No call') +
-    ' ' +
-    timer.minutes +
-    'm';
-  const lastCall = order?.tableCalls.at(-1);
-  const detail = lastCall
-    ? 'Called ' + clock(lastCall.calledAt)
-    : order
-      ? orderStatus(order)
-      : 'Seated';
-  const turning =
-    turn <= 15 || row.requiresTable
-      ? (row.requiresTable ? 'Next ' : 'End ') +
-        (turn < 0 ? Math.abs(turn) + 'm late' : turn === 0 ? 'now' : turn + 'm')
-      : '';
-  if (turning && (turn <= 0 || first?.tone !== 'red')) {
-    return {
-      tone: row.requiresTable && (row.tight || turn <= 5) ? 'alert' : 'check',
-      prompt: turning,
-      detail,
-      secondary: row.requiresTable && row.tight ? 'Tight turn' : first ? title(first) : bookingName,
-    };
+
+  const cheque = order ?? joinedOrder;
+  const timers = cheque ? orderTimers(cheque, now, limits).filter((timer) => !timer.complete) : [];
+  const drinks = timers.find((timer) => timer.label === 'Drinks');
+  const lastCall = cheque?.tableCalls.at(-1);
+  const stage =
+    !order && joinedOrder
+      ? 'With T' + joinedOrder.displayRef
+      : lastCall
+        ? 'Called ' + clock(lastCall.calledAt)
+        : order
+          ? orderStatus(order)
+          : hadCheque
+            ? 'Bill cleared'
+            : 'Seated';
+
+  // Keep the prompt independent from the fixed service, drinks and booking fields.
+  const alerts: { urgent: boolean; text: string }[] = [];
+  const turn = Math.ceil((actionAt - now) / minute);
+  if (row.requiresTable || turn <= 15) {
+    alerts.push({
+      urgent: row.requiresTable && (row.tight || turn <= 5),
+      text: row.requiresTable
+        ? turn <= 0
+          ? 'Table due'
+          : row.tight
+            ? 'Tight turn'
+            : 'Turn in ' + turn + 'm'
+        : turn <= 0
+          ? 'Overrun'
+          : 'Ends in ' + turn + 'm',
+    });
   }
-  if (!order) {
-    const since = seatingMinutes(row, now);
-    const missing = !hadCheque && since !== null && since >= 5 && since < 20;
-    return {
-      tone: missing ? 'check' : hadCheque ? 'linked' : 'ok',
-      prompt: missing ? 'No bill ' + since + 'm' : hadCheque ? 'Check diary' : 'Seated',
-      detail: hadCheque ? 'Bill cleared' : bookingName || 'No open bill',
-      secondary: seated?.covers + 'p',
-    };
+  for (const timer of timers) {
+    if (timer.tone === 'mint') {
+      continue;
+    }
+    alerts.push({
+      urgent: timer.tone === 'red',
+      text:
+        timer.label === 'Drinks'
+          ? 'Check drinks'
+          : (timer.label === 'Food' ? 'No food ' : 'No call ') + timer.minutes + 'm',
+    });
   }
-  if (!order.firstDrinkAt && order.foodOrderedAt && (!first || first.tone === 'mint')) {
-    return {
-      tone:
-        (seatingMinutes(row, now) ?? (now - Date.parse(order.createdAt)) / minute) >= 5
-          ? 'check'
-          : 'ok',
-      prompt: 'No drinks',
-      detail,
-      secondary: first ? title(first) : bookingName,
-    };
+  if (!cheque && !hadCheque && since !== null && since >= 5 && since < 20) {
+    alerts.push({ urgent: false, text: 'No bill ' + since + 'm' });
   }
-  const otherTable = seated?.tableRefs?.filter((ref) => ref !== row.ref).join(' + ');
-  const secondary =
-    turning ||
-    (second
-      ? title(second)
-      : otherTable
-        ? 'With T' + otherTable
-        : next
-          ? 'Next ' + clock(next.startsAt)
-          : bookingName);
+  if (
+    cheque &&
+    !cheque.firstDrinkAt &&
+    cheque.foodOrderedAt &&
+    (since ?? (now - Date.parse(cheque.createdAt)) / minute) >= 5
+  ) {
+    alerts.push({ urgent: false, text: 'Check drinks' });
+  }
+  const priority = alerts.find((alert) => alert.urgent) ?? alerts[0];
   return {
-    tone: first?.tone === 'red' ? 'alert' : first?.tone === 'gold' ? 'check' : 'ok',
-    prompt: first ? title(first) : detail,
-    detail: first
-      ? detail
-      : bookingName ||
-        'Open ' + Math.max(0, Math.floor((now - Date.parse(order.createdAt)) / minute)) + 'm',
-    secondary: !first && secondary === bookingName ? '' : secondary,
+    ...schedule,
+    stage,
+    drinks: drinks ? 'Drinks ' + drinks.minutes + 'm' : cheque?.foodOrderedAt ? 'No drinks' : '—',
+    drinkTone: drinks?.tone ?? '',
+    alert: priority?.text ?? (!cheque && hadCheque ? 'Check diary' : ''),
+    tone: priority
+      ? priority.urgent
+        ? 'alert'
+        : 'check'
+      : !order && (joinedOrder || hadCheque)
+        ? 'linked'
+        : 'ok',
   };
 }
 
@@ -179,7 +168,7 @@ export function TableGrid({
             }}
           >
             {floor.rows.map((row) => {
-              const { tone, prompt, detail, secondary } = signal(
+              const state = tableState(
                 row,
                 now,
                 limits,
@@ -187,23 +176,31 @@ export function TableGrid({
                 delayed,
                 Boolean(row.seated && changes.hadCheque.has(row.seated.id))
               );
-              const since = seatingMinutes(row, now);
               const recent = changes.orders.has(row.ref);
               return (
                 <article
-                  className={'table-tile ' + tone + (recent ? ' changed' : '')}
+                  className={'table-tile ' + state.tone + (recent ? ' changed' : '')}
                   key={row.ref}
                   data-table={row.ref}
                   style={floor.positions?.get(row.ref)}
                 >
-                  <div>
+                  <div className="tile-head">
                     <b>{row.ref}</b>
-                    {since !== null ? <small className="seating-age">{since}m</small> : null}
-                    <strong>{prompt}</strong>
+                    {state.since !== null ? (
+                      <small className="seating-age">{state.since}m</small>
+                    ) : null}
+                    <strong className="tile-alert">{state.alert}</strong>
                   </div>
-                  <div>
-                    <span>{detail}</span>
-                    <span>{secondary}</span>
+                  <div className="tile-service">
+                    <span className="tile-stage">{state.stage}</span>
+                    <span className={'tile-drinks ' + state.drinkTone}>{state.drinks}</span>
+                  </div>
+                  <div className="tile-times">
+                    <span className="tile-end">End {state.end}</span>
+                    <span className={'tile-next' + (row.requiresTable || row.due ? ' red' : '')}>
+                      {state.planned ? 'Plan ' : 'Next '}
+                      {state.next}
+                    </span>
                   </div>
                 </article>
               );

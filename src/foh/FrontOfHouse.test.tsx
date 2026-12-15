@@ -108,10 +108,27 @@ describe('front of house', () => {
           </AuthProvider>
         );
         expect(screen.getByText('DEMO')).toBeInTheDocument();
+        expect(container.querySelector('.mast h1, .mast .wordmark')).toBeNull();
+        expect(screen.getByRole('link', { name: 'Choose display' })).toHaveAttribute(
+          'href',
+          '/foh/demo'
+        );
         if (mode === 'orders') {
           expect(container.querySelectorAll('[data-table]')).toHaveLength(23);
           expect(screen.getByLabelText('Needs attention')).toHaveTextContent('T2');
-          expect(container.querySelector('[data-table="10"]')).toHaveTextContent('No drinks');
+          const cell = (ref: number, field: string) =>
+            container.querySelector('[data-table="' + ref + '"] .tile-' + field);
+          expect(cell(1, 'alert')).toHaveTextContent('Tight turn');
+          expect(cell(1, 'end')).toHaveTextContent('End 19:25');
+          expect(cell(1, 'next')).toHaveTextContent('Next 19:30');
+          expect(cell(1, 'drinks')).toHaveTextContent('Drinks 18m');
+          expect(cell(7, 'next')).toHaveTextContent('Next —');
+          expect(cell(7, 'stage')).toHaveTextContent('Drinks only');
+          expect(container.querySelector('[data-table="7"]')).not.toHaveTextContent('Khan');
+          expect(cell(11, 'alert')).toHaveTextContent('10m late');
+          expect(cell(11, 'next')).toHaveTextContent('Next 19:05');
+          expect(cell(19, 'next')).toHaveTextContent('Next 19:20');
+          expect(cell(10, 'drinks')).toHaveTextContent('No drinks');
           expect(container.querySelector('[data-table="23"]')).toHaveTextContent('Inactive');
           await act(async () => vi.advanceTimersByTimeAsync(12000));
           expect(container.querySelector('[data-table="7"]')).toHaveClass('changed');
@@ -119,8 +136,19 @@ describe('front of house', () => {
           expect(container.querySelector('[data-table="3"]')).toHaveTextContent('Called');
         } else if (mode === 'service') {
           expect(container.querySelectorAll('.diary-row')).toHaveLength(23);
-          expect(container.querySelector('[data-table="5"]')).toHaveTextContent('Birthday');
-          expect(container.querySelector('[data-table="2"]')).toHaveTextContent('Access');
+          const icons = (ref: number) =>
+            Array.from(container.querySelectorAll('[data-table="' + ref + '"] svg'), (icon) =>
+              icon.getAttribute('aria-label')
+            );
+          expect(icons(2)).toContain('Accessibility needs');
+          expect(icons(5)).toContain('Birthday');
+          expect(icons(12)).toContain('Celebration');
+          expect(icons(20)).toEqual(['Party of 6 or more', 'Booked on the day of service']);
+          expect(icons(3)).not.toContain('Party of 6 or more');
+          expect(screen.getByLabelText('Booking symbols')).toHaveTextContent('6+ guests');
+          expect(
+            container.querySelector('.arrival-line svg[aria-label="Accessibility needs"]')
+          ).toBeInTheDocument();
           await act(async () => vi.advanceTimersByTimeAsync(36000));
           expect(screen.getByLabelText('Arrival pressure')).toHaveTextContent('Cancelled T21');
           await act(async () => vi.advanceTimersByTimeAsync(12000));
@@ -131,6 +159,13 @@ describe('front of house', () => {
           expect(screen.getByText('Sample review')).toBeInTheDocument();
           expect(container.querySelectorAll('.ticket')).toHaveLength(6);
           expect(screen.getByText('Chicken satay')).toBeInTheDocument();
+          expect(
+            [...container.querySelectorAll('.ticket:first-child .ticket-category')].map(
+              (node) => node.textContent
+            )
+          ).toEqual(['STARTERS', 'MAINS', 'SIDES']);
+          expect(screen.getByText('– Extra sauce')).toBeInTheDocument();
+          expect(screen.getByText('Mild please')).toBeInTheDocument();
           expect(screen.getByText('No time')).toBeInTheDocument();
           expect(screen.queryByText('Order mix')).not.toBeInTheDocument();
           expect(screen.queryByText('Dine-in cheques')).not.toBeInTheDocument();
@@ -139,7 +174,8 @@ describe('front of house', () => {
           await act(async () => vi.advanceTimersByTimeAsync(24000));
           expect(container.querySelectorAll('.ticket')).toHaveLength(9);
           await act(async () => vi.advanceTimersByTimeAsync(24000));
-          expect(screen.getByText('12 open · Summary')).toBeInTheDocument();
+          expect(screen.getByText('12 open')).toBeInTheDocument();
+          expect(screen.queryByText('Google reviews')).not.toBeInTheDocument();
           expect(container.querySelectorAll('.ticket')).toHaveLength(12);
           expect(screen.getByText('#206 Sam')).toBeInTheDocument();
           expect(screen.getByText('#216 Lee')).toBeInTheDocument();
@@ -150,6 +186,7 @@ describe('front of house', () => {
           await act(async () => vi.advanceTimersByTimeAsync(36000));
           expect(screen.queryByText('#206 Sam')).not.toBeInTheDocument();
           expect(screen.getByText('9 open')).toBeInTheDocument();
+          expect(screen.getByText('Google reviews')).toBeInTheDocument();
           await act(async () => vi.advanceTimersByTimeAsync(12000));
           expect(screen.getByText('No open takeaways')).toBeInTheDocument();
           expect(container.querySelector('.performance')).toHaveClass('no-pickups');
@@ -753,6 +790,44 @@ describe('front of house', () => {
     expect(screen.getByText(/Page 2 of 3/)).toBeInTheDocument();
     act(() => vi.advanceTimersByTime(40000));
     expect(screen.getByText(/Page 1 of 3/)).toBeInTheDocument();
+  });
+
+  it('uses printer order and short labels, combining only matching dishes', async () => {
+    const rice = {
+      ...food,
+      printCategory: { id: 'side', name: 'Side dishes', shortName: 'Side', displayOrder: 2 },
+    };
+    const items = [
+      rice,
+      {
+        ...food,
+        id: 'soup',
+        name: 'Soup',
+        printCategory: { id: 'starter', name: 'Starters', shortName: 'Start', displayOrder: 0 },
+      },
+      { ...rice, id: 'second', quantity: 2 },
+      { ...rice, id: 'modified', modifiers: ['Extra chilli'] },
+      { ...rice, id: 'note', printMessage: 'Pack separately' },
+      { ...rice, id: 'offer', offerShortName: 'Set A' },
+    ];
+    const activeOrders = { inHouse: [], takeaway: [{ ...pickup, items }] };
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ ...board, activeOrders })));
+    const summary = serviceSummary(await load(), now);
+    const { container } = render(<Cheques summary={summary} now={now} delayed={false} />);
+    const lines = Array.from(
+      container.querySelectorAll('.ticket-category, .ticket-dish'),
+      (element) => element.textContent
+    );
+    expect(lines).toEqual([
+      'START',
+      'Soup1',
+      'SIDE',
+      'Rice3',
+      'Rice1– Extra chilli',
+      'Rice1Pack separately',
+      'Rice (SET)1',
+    ]);
+    expect(summary.takeaway[0].items[0].quantity).toBe(1);
   });
 
   it('replaces an overflowing item list with a till prompt and restores it when space returns', async () => {

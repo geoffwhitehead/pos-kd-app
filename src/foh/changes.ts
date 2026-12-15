@@ -23,23 +23,6 @@ function empty(): Changes {
 }
 export const LiveChanges = createContext<Changes>(empty());
 
-export function flags(booking: BookingSegment) {
-  return [
-    booking.access ? 'Access' : '',
-    booking.occasion === 'birthday'
-      ? 'Birthday'
-      : booking.occasion === 'celebration'
-        ? 'Occasion'
-        : booking.occasion === 'request'
-          ? 'Request'
-          : '',
-    (booking.covers ?? 0) >= 6 ? 'Large' : '',
-    booking.createdAt && tradingDay(booking.createdAt) === tradingDay(booking.startsAt)
-      ? 'Today'
-      : '',
-  ].filter(Boolean);
-}
-
 const signature = (booking: BookingSegment) =>
   [booking.label, booking.startsAt, booking.endsAt, booking.covers].join('|');
 

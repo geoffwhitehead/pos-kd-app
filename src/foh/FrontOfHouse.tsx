@@ -1,4 +1,5 @@
-import { LiveChanges, useChanges, flags } from './changes';
+import { BookingKey, BookingSymbols, bookingSymbols } from './BookingSymbols';
+import { LiveChanges, useChanges } from './changes';
 import { attention } from './attention';
 import { BookingDiary } from './BookingDiary';
 import { Reviews } from './Reviews';
@@ -6,7 +7,7 @@ import { Cheques } from './Cheques';
 import { TableGrid } from './TableGrid';
 import { Settings, inWindow, serviceActive } from './displaySettings';
 import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { formatServiceClockTime as clock, tradingDay, SERVICE_TIME_ZONE } from '../lib/time';
+import { formatServiceClockTime as clock, tradingDay } from '../lib/time';
 import type { KitchenDisplayResponse } from '../types/kitchenDisplay';
 import { displays, type Display } from './Launcher';
 import { age, countdown, covers, minute, serviceSummary, type Summary } from './service';
@@ -21,13 +22,6 @@ type DisplayProps = {
   lastSuccessfulFetchAt: string | null;
   demoTime?: number;
 };
-
-const dateLabel = new Intl.DateTimeFormat('en-GB', {
-  weekday: 'short',
-  day: 'numeric',
-  month: 'short',
-  timeZone: SERVICE_TIME_ZONE,
-});
 
 function Metrics({ values }: { values: [string, ReactNode, string?][] }) {
   return (
@@ -121,13 +115,16 @@ function Legend({ display }: { display: Display }) {
           ['muted', 'Inactive'],
         ];
   return (
-    <div className="board-key">
-      {entries.map(([tone, title]) => (
-        <span key={title}>
-          <i className={tone} />
-          {title}
-        </span>
-      ))}
+    <div className="board-legends">
+      <div className="board-key">
+        {entries.map(([tone, title]) => (
+          <span key={title}>
+            <i className={tone} />
+            {title}
+          </span>
+        ))}
+      </div>
+      {display === 'service' ? <BookingKey /> : null}
     </div>
   );
 }
@@ -157,17 +154,18 @@ function Pressure({ summary, now }: BoardProps) {
         </span>
       ))}
       <div className={notice ? 'gold' : 'muted'}>
-        {!summary.bookingsAvailable
-          ? 'Diary offline'
-          : notice ||
-            (large
-              ? 'Large party · T' +
-                large.label +
-                ' · ' +
-                large.covers +
-                'p · ' +
-                clock(large.startsAt)
-              : 'No large parties due')}
+        {!summary.bookingsAvailable ? (
+          'Diary offline'
+        ) : notice ? (
+          notice
+        ) : large ? (
+          <>
+            <BookingSymbols markers={['large']} /> T{large.label} · {large.covers}p ·{' '}
+            {clock(large.startsAt)}
+          </>
+        ) : (
+          'No large parties due'
+        )}
       </div>
     </section>
   );
@@ -236,11 +234,13 @@ function Service({ summary, now }: BoardProps) {
               return (
                 <div className={'row arrival-line' + (behind ? ' behind' : '')} key={booking.id}>
                   <div>
-                    <strong>{booking.reservationName || 'Table ' + booking.label}</strong>
+                    <div className="arrival-name">
+                      <strong>{booking.reservationName || 'Table ' + booking.label}</strong>
+                      <BookingSymbols markers={bookingSymbols(booking)} />
+                    </div>
                     <small>
                       {booking.reservationName ? 'Table ' + booking.label + ' · ' : ''}
                       {booking.covers} guests
-                      {flags(booking).length ? ' · ' + flags(booking).join(' · ') : ''}
                     </small>
                   </div>
                   <b className={behind ? 'red' : 'mint'}>
@@ -391,7 +391,7 @@ function Orders({
                 <div className="row" key={party.id}>
                   <strong>T{party.label}</strong>
                   <span>
-                    {party.covers}p {flags(party).join(' · ')}
+                    {party.covers}p <BookingSymbols markers={bookingSymbols(party)} />
                   </span>
                   <b>{clock(party.startsAt)}</b>
                 </div>
@@ -411,7 +411,19 @@ function Performance({
   stale,
   delayed,
 }: BoardProps & { stale: boolean; delayed: boolean }) {
-  const { arrivals, bookingsAvailable } = summary;
+  const { arrivals, bookingsAvailable, takeaway } = summary;
+  const layout =
+    takeaway.length === 0
+      ? 'no-pickups'
+      : takeaway.length <= 2
+        ? 'light-pickups'
+        : takeaway.length <= 4
+          ? 'few-pickups'
+          : takeaway.length <= 6
+            ? 'regular-pickups'
+            : takeaway.length <= 9
+              ? 'busy-pickups'
+              : 'full-pickups';
   const capacity = summary.tables.reduce(
     (total, row) => total + (row.enabled ? (row.seats ?? 0) : 0),
     0
@@ -438,18 +450,9 @@ function Performance({
           ['Next 30 min', bookingsAvailable ? covers(summary.within(30)) : '—'],
         ]}
       />
-      <div
-        className={
-          'panels performance' +
-          (!summary.takeaway.length
-            ? ' no-pickups'
-            : summary.takeaway.length <= 4
-              ? ' few-pickups'
-              : '')
-        }
-      >
+      <div className={'panels performance ' + layout}>
         <Cheques summary={summary} now={now} delayed={delayed} />
-        <Reviews summary={summary} now={now} />
+        <Reviews summary={summary} now={now} hidden={layout === 'full-pickups'} />
       </div>
     </>
   );
@@ -514,20 +517,21 @@ export function FrontOfHouse({
   return (
     <main
       className={'foh board ' + (display === 'performance' ? 'overview-board' : 'live-board')}
+      aria-label={displays[display]}
       onDoubleClick={toggleFullscreen}
     >
       <header className="mast">
-        <a href={simulated ? '/foh/demo' : '/foh'} className="wordmark" aria-label="Choose display">
-          nomi
-        </a>
-        <h1>{displays[display]}</h1>
-        {simulated ? <b className="demo-label">DEMO</b> : null}
         {display !== 'performance' ? <Legend display={display} /> : null}
-        <span className={status === 'Live' ? 'live' : 'warning'}>
-          {simulated ? 'Simulated' : status}
+        <span className={simulated ? 'demo-label' : status === 'Live' ? 'live' : 'warning'}>
+          {simulated ? 'DEMO' : status}
         </span>
-        <span className="date">{dateLabel.format(date)}</span>
-        <time>{clock(date)}</time>
+        <a
+          href={simulated ? '/foh/demo' : '/foh'}
+          title="Choose display"
+          aria-label="Choose display"
+        >
+          <time>{clock(date)}</time>
+        </a>
       </header>
       {closed ? (
         <Empty>Standby · Monitoring for service</Empty>

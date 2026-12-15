@@ -70,6 +70,7 @@ type ApiKitchenItem = {
     id: string;
     shortName: string;
     name: string;
+    displayOrder?: number;
   } | null;
   addedAt?: string;
   printerGroup?: {
@@ -153,6 +154,9 @@ function toKitchenItems(items: ApiKitchenItem[]): KitchenItem[] {
     name: item.name,
     quantity: item.quantity,
     printCategory: item.printCategory?.name ?? item.groupLabel,
+    printCategoryId: item.printCategory?.id,
+    printCategoryLabel: item.printCategory?.shortName || item.groupLabel,
+    printCategoryOrder: item.printCategory?.displayOrder,
     course: null,
     addedAt: item.addedAt,
     modifiers: item.modifiers,
