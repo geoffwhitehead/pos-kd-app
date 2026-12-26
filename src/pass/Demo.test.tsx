@@ -3,16 +3,28 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Demo from './Demo';
 import { FakePager, GroupAlert } from './pager';
 
+const showDialog = HTMLDialogElement.prototype.showModal;
+const closeDialog = HTMLDialogElement.prototype.close;
 beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
   vi.useFakeTimers({ now: Date.parse('2026-12-26T19:24:00Z') });
 });
 afterEach(() => {
+  HTMLDialogElement.prototype.showModal = showDialog;
+  HTMLDialogElement.prototype.close = closeDialog;
   localStorage.removeItem('kd.pass.demo');
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 const button = (name: string) => screen.getByRole('button', { name });
-const table = (name: string) => within(screen.getByRole('article', { name }));
+const lane = (name: string) => within(screen.getByRole('region', { name }));
+const table = (name: string, queue = 'Takeaway') =>
+  within(lane(queue).getByRole('article', { name }));
 const click = async (el: HTMLElement) => {
   await act(async () => {
     fireEvent.click(el);
@@ -29,13 +41,16 @@ describe('fixture-only pass screen', () => {
     vi.stubGlobal('fetch', fetch);
     render(<Demo />);
     fireEvent.click(button('Quiet'));
-    const twelve = table('Table 12');
-    const onTable = (name: string) => twelve.getByRole('button', { name });
+    const onTable = (name: string) =>
+      table(
+        'Table 12',
+        name.includes('mains') ? 'Mains' : name.includes('desserts') ? 'Desserts' : 'Starters'
+      ).getByRole('button', { name });
     expect(onTable('Buzz mains')).toBeDisabled();
     expect(onTable('Buzz desserts')).toBeDisabled();
     await click(button('Compact'));
     expect(screen.getByText('Peanut allergy')).toBeVisible();
-    expect(twelve.getByText('No fish sauce')).toBeVisible();
+    expect(table('Table 12', 'Mains').getByText('No fish sauce')).toBeVisible();
     await click(onTable('Buzz starters'));
     expect(onTable('Buzz mains')).toBeEnabled();
     expect(onTable('Buzz starters again')).toBeDisabled();
@@ -57,14 +72,15 @@ describe('fixture-only pass screen', () => {
     expect(screen.getByText('2 signals')).toBeVisible();
     tick(295000);
     expect(screen.queryByRole('article', { name: 'Takeaway 104' })).toBeNull();
-    await click(button('Recent cheques · 4'));
-    expect(table('Takeaway 104').getByText('Since made 5m')).toBeVisible();
+    await click(button('Recently buzzed'));
+    const drawer = within(screen.getByRole('dialog'));
+    expect(drawer.getByText('Since made 5m')).toBeVisible();
     await click(button('Pay #104'));
     expect(screen.queryByRole('article', { name: 'Takeaway 104' })).toBeNull();
     tick(30000);
-    expect(button('Recent cheques · 3')).toBeVisible();
+    expect(screen.queryByRole('dialog')).toBeNull();
     await click(button('Add starter · 12'));
-    expect(table('Table 12').getByText('Spring rolls')).toBeVisible();
+    expect(table('Table 12', 'Starters').getByText('Spring rolls')).toBeVisible();
   });
   it('shares failures but never treats an uncertain attempt as an active call', async () => {
     const pager = new FakePager('unknown');
@@ -87,7 +103,10 @@ it('keeps eat-in and takeaway cheques in distinct named rows with readable prep 
   fireEvent.click(button('Quiet'));
   const eatIn = within(screen.getByRole('region', { name: 'Eat in' }));
   const collection = within(screen.getByRole('region', { name: 'Takeaway' }));
-  expect(eatIn.getByRole('article', { name: 'Table 12' })).toBeVisible();
+  expect(eatIn.getAllByRole('article', { name: 'Table 12' })).toHaveLength(3);
+  expect(table('Table 12', 'Starters').queryByText('Green curry')).toBeNull();
+  expect(table('Table 12', 'Mains').getByText('Green curry')).toBeVisible();
+  expect(table('Table 12', 'Desserts').getByText('Mango sticky rice')).toBeVisible();
   expect(eatIn.queryByRole('article', { name: 'Takeaway 104' })).toBeNull();
   expect(collection.getByRole('article', { name: 'Takeaway 104' })).toBeVisible();
   expect(collection.getByText('Peanut allergy')).toBeVisible();
@@ -96,15 +115,15 @@ it('keeps eat-in and takeaway cheques in distinct named rows with readable prep 
 
 it('starts busy, switches to quiet service and resets the selected demo without calling', async () => {
   render(<Demo />);
-  const eatIn = () => within(screen.getByRole('region', { name: 'Eat in' }));
+  const eatIn = () => lane('Mains');
   expect(button('Busy service')).toHaveAttribute('aria-pressed', 'true');
-  expect(eatIn().getAllByRole('article')).toHaveLength(16);
+  expect(eatIn().getAllByRole('article')).toHaveLength(14);
   await click(button('Quiet'));
-  expect(eatIn().getAllByRole('article')).toHaveLength(6);
+  expect(eatIn().getAllByRole('article')).toHaveLength(5);
   await click(button('Reset'));
-  expect(eatIn().getAllByRole('article')).toHaveLength(6);
+  expect(eatIn().getAllByRole('article')).toHaveLength(5);
   await click(button('Busy service'));
-  expect(eatIn().getAllByRole('article')).toHaveLength(16);
+  expect(eatIn().getAllByRole('article')).toHaveLength(14);
   expect(screen.getByText('0 signals')).toBeVisible();
 });
 
@@ -113,19 +132,11 @@ it('opens the full stacked order without paging, then returns to the board after
   const ruler = vi
     .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
     .mockReturnValue(new DOMRect(0, 0, 220, 1));
-  const show = HTMLDialogElement.prototype.showModal;
-  const close = HTMLDialogElement.prototype.close;
-  HTMLDialogElement.prototype.showModal = function () {
-    this.open = true;
-  };
-  HTMLDialogElement.prototype.close = function () {
-    this.open = false;
-  };
   try {
     render(<Demo />);
-    const eatIn = within(screen.getByRole('region', { name: 'Eat in' }));
+    const eatIn = lane('Mains');
     expect(eatIn.getAllByRole('article')).toHaveLength(6);
-    expect(eatIn.getByText(/10 stacked/)).toBeVisible();
+    expect(eatIn.getByText(/8 stacked/)).toBeVisible();
     await click(button('Compact'));
     await click(eatIn.getByRole('button', { name: /Table 21 / }));
     const details = within(screen.getByRole('dialog'));
@@ -134,13 +145,30 @@ it('opens the full stacked order without paging, then returns to the board after
     await click(details.getByRole('button', { name: 'Buzz starters' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByText('1 signal')).toBeVisible();
-    expect(eatIn.getByRole('button', { name: /Table 21 Starters sent/ })).toBeVisible();
+    expect(table('Table 21', 'Starters').getByText('✓ Sent')).toBeVisible();
     await click(button('Undo · 21'));
-    expect(eatIn.getByRole('button', { name: /Table 21 Opened/ })).toBeVisible();
+    expect(eatIn.getByRole('button', { name: /Table 21 Waiting for starters/ })).toBeVisible();
   } finally {
     width.mockRestore();
     ruler.mockRestore();
-    HTMLDialogElement.prototype.showModal = show;
-    HTMLDialogElement.prototype.close = close;
   }
+});
+
+it('opens partial cheques from the side, only allows repeat calls and groups one row per bill', async () => {
+  render(<Demo />);
+  fireEvent.click(button('Quiet'));
+  expect(screen.getByRole('heading', { name: 'Pass' })).toBeVisible();
+  await click(table('Table 12', 'Starters').getByRole('button', { name: 'Buzz starters' }));
+  await click(button('Recently buzzed'));
+  const drawer = within(screen.getByRole('dialog', { name: 'Recently buzzed' }));
+  const bill = within(drawer.getByRole('article', { name: 'Table 12' }));
+  expect(bill.getByText('Green curry')).toBeVisible();
+  expect(bill.queryByRole('button', { name: 'Buzz mains' })).toBeNull();
+  expect(bill.getByRole('button', { name: 'Buzz starters again' })).toBeDisabled();
+  tick(5000);
+  await click(bill.getByRole('button', { name: 'Buzz starters again' }));
+  expect(screen.getByText('2 signals')).toBeVisible();
+  expect(drawer.getAllByRole('article', { name: 'Table 12' })).toHaveLength(1);
+  await click(button('Close ×'));
+  expect(table('Table 12', 'Mains').getByRole('button', { name: 'Buzz mains' })).toBeEnabled();
 });

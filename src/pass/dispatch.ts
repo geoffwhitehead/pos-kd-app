@@ -54,7 +54,9 @@ export function project(bill: PassBill) {
         return [];
       }
       const left = bill.remainingById?.[id];
-      return left != null && left > 0 && left < item.quantity ? [{ ...item, quantity: left }] : [item];
+      return left != null && left > 0 && left < item.quantity
+        ? [{ ...item, quantity: left }]
+        : [item];
     });
     return [{ key, items, stamp, locked, outstanding }];
   });
@@ -69,6 +71,34 @@ export function project(bill: PassBill) {
   const canSendAll =
     !takeaway && (pending.length > 1 || pending.some((course) => course.key === 'unmapped'));
   return { takeaway, courses, remaining, completedAt, canSendAll };
+}
+
+export type PassQueue = 'starters' | 'mains' | 'desserts' | 'takeaway';
+
+// Project after deriving locks from the entire cheque. The original bill always
+// goes to dispatch, including for Buzz all and retries.
+export function courseView(bill: PassBill, queue?: PassQueue) {
+  const whole = project(bill);
+  if (!queue) {
+    return whole;
+  }
+  const matches = (key: Course) => key === queue || (key === 'unmapped' && queue === 'mains');
+  const courses = whole.courses.filter((course) => matches(course.key));
+  const first = whole.courses.find((course) => course.outstanding.length);
+  const remaining = courses.reduce((count, course) => count + quantity(course.outstanding), 0);
+  const completedAt =
+    courses.length && remaining === 0
+      ? Math.max(
+          ...courses.flatMap((course) => course.items.map((item) => bill.covered[item.billItemId]))
+        )
+      : null;
+  return {
+    takeaway: whole.takeaway,
+    courses,
+    remaining,
+    completedAt,
+    canSendAll: whole.canSendAll && !!first && matches(first.key),
+  };
 }
 
 export function inPass(bill: PassBill, now: number) {

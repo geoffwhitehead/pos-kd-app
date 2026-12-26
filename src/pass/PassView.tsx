@@ -1,7 +1,7 @@
 import { useContext, useLayoutEffect, useEffect, useRef, useState, type ReactNode } from 'react';
-import { activeCalls, inPass, names, project, type PassBill, type Target } from './dispatch';
+import { courseView, names, type PassQueue, type PassBill, type Target } from './dispatch';
 import { Settings } from '../foh/displaySettings';
-import { activity, arrangeLane, layout } from './passLayout';
+import { activity, laneBills, recentBills, layout } from './passLayout';
 import { age, timer } from './passTimers';
 import { Bell, PassCard } from './PassCard';
 import { workload } from './workload';
@@ -25,23 +25,28 @@ type Props = {
 };
 
 function StackedCheque({
+  queue,
   bill,
   now,
   open,
   needsHelp,
 }: {
   bill: PassBill;
+  queue: PassQueue;
   now: number;
   open: () => void;
   needsHelp: boolean;
 }) {
-  const { takeaway, courses, remaining, completedAt } = project(bill);
-  const { label, tone } = timer(bill, now, useContext(Settings));
-  const event = activity(bill, now);
+  const { takeaway, courses, remaining, completedAt } = courseView(bill, queue);
+  const { label, tone } = timer(bill, now, useContext(Settings), queue);
+  const event = activity(bill, now, queue);
   const next = courses.find((course) => course.outstanding.length);
   const title = (takeaway ? '#' : 'Table ') + bill.displayRef;
-  const detail = takeaway || completedAt != null ? label : event.label + ' ' + age(event.at, now);
-  const note = bill.items.some((item) => item.printMessage);
+  const detail =
+    takeaway || completedAt != null || next?.locked
+      ? label
+      : event.label + ' ' + age(event.at, now);
+  const note = courses.some((course) => course.items.some((item) => item.printMessage));
   return (
     <button
       className={'slip' + (needsHelp ? ' needsHelp' : '')}
@@ -68,7 +73,15 @@ function StackedCheque({
   );
 }
 
-function ExpandedCheque({ children, close }: { children: ReactNode; close: () => void }) {
+function Overlay({
+  children,
+  close,
+  drawer = false,
+}: {
+  children: ReactNode;
+  close: () => void;
+  drawer?: boolean;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     const node = dialog.current!;
@@ -78,8 +91,8 @@ function ExpandedCheque({ children, close }: { children: ReactNode; close: () =>
   return (
     <dialog
       ref={dialog}
-      className="expandedCheque"
-      aria-label="Cheque details"
+      className={drawer ? 'recentDrawer' : 'expandedCheque'}
+      aria-label={drawer ? 'Recently buzzed' : 'Cheque details'}
       onCancel={close}
       onClick={(event) => {
         if (event.target === event.currentTarget) {
@@ -88,7 +101,14 @@ function ExpandedCheque({ children, close }: { children: ReactNode; close: () =>
       }}
     >
       <div>
-        <button onClick={close}>Close cheque ×</button>
+        {drawer ? (
+          <div className="drawerHead">
+            <h2>Recently buzzed</h2>
+            <button onClick={close}>Close ×</button>
+          </div>
+        ) : (
+          <button onClick={close}>Close cheque ×</button>
+        )}
         {children}
       </div>
     </dialog>
@@ -101,7 +121,7 @@ function callCount(bill: PassBill) {
 
 function Lane({
   bills,
-  takeaway,
+  queue,
   now,
   until,
   buzz,
@@ -109,11 +129,13 @@ function Lane({
   recovery,
   compact,
   cards,
-}: Omit<Props, 'top'> & { takeaway: boolean; compact: boolean; cards: boolean }) {
-  const title = takeaway ? 'Takeaway' : 'Eat in';
+}: Omit<Props, 'top'> & { queue: PassQueue; compact: boolean; cards: boolean }) {
+  const title = names[queue];
+  const takeaway = queue === 'takeaway';
   const rail = useRef<HTMLDivElement>(null);
   const measure = useRef<HTMLDivElement>(null);
   const [columns, setColumns] = useState(0);
+  const [depth, setDepth] = useState(4);
   const [selected, select] = useState<{ id: string; calls: number }>();
   useLayoutEffect(() => {
     const node = rail.current!;
@@ -121,6 +143,9 @@ function Lane({
     const resize = () => {
       const gap = parseFloat(getComputedStyle(node).columnGap) || 0;
       const width = ruler.getBoundingClientRect().width;
+      if (node.clientHeight > 0) {
+        setDepth(Math.max(2, Math.floor(node.clientHeight / 60)));
+      }
       if (width > 0) {
         setColumns(Math.max(1, Math.floor((node.clientWidth + gap) / (width + gap))));
       }
@@ -131,12 +156,12 @@ function Lane({
     observer?.observe(ruler);
     return () => observer?.disconnect();
   }, []);
-  const { full, stacks } = layout(bills.length, columns, takeaway ? 4 : 8);
+  const { full, stacks } = layout(bills.length, columns, depth);
   const overflow = bills.slice(full);
   const overlap = cards && overflow.length > 0;
   const expanded =
     selected &&
-    overflow.find((bill) => bill.billId === selected.id && callCount(bill) === selected.calls);
+    bills.find((bill) => bill.billId === selected.id && callCount(bill) === selected.calls);
   useEffect(() => {
     if (selected && !expanded) {
       select(undefined);
@@ -149,6 +174,8 @@ function Lane({
         key={bill.billId}
         bill={bill}
         now={now}
+        queue={showAll ? undefined : queue}
+        onOpen={showAll ? undefined : () => select({ id: bill.billId, calls: callCount(bill) })}
         compact={showAll ? false : compact}
         ringing={until > now}
         disabled={disabled || Boolean(prompt)}
@@ -158,7 +185,11 @@ function Lane({
     );
   }
   return (
-    <div className={'lane ' + (takeaway ? 'takeout' : 'dine')} role="region" aria-label={title}>
+    <div
+      className={'lane ' + queue + (takeaway ? ' takeout' : ' dine')}
+      role="region"
+      aria-label={title}
+    >
       <div className="laneLabel">
         <svg
           width="20"
@@ -179,7 +210,7 @@ function Lane({
           />
         </svg>
         <h2>{title}</h2>
-        <b>{bills.length}</b>
+        <b>{bills.filter((bill) => courseView(bill, queue).remaining > 0).length}</b>
         <i />
         {overlap ? (
           <span>{columns < 4 ? 'Swipe · Tap to open' : 'Tap a cheque to bring it forward'}</span>
@@ -189,8 +220,10 @@ function Lane({
       </div>
       <div ref={rail} className={overlap ? 'tickets overlapping' : 'tickets'}>
         <div ref={measure} className="ticketMeasure" aria-hidden="true" />
+        {!bills.length ? <span className="noWork">No {title.toLowerCase()} waiting</span> : null}
         {overlap ? (
           <CardRow
+            queue={queue}
             compact={compact}
             bills={bills}
             now={now}
@@ -209,6 +242,7 @@ function Lane({
                   )
                   .map((bill) => (
                     <StackedCheque
+                      queue={queue}
                       key={bill.billId}
                       bill={bill}
                       now={now}
@@ -221,9 +255,7 @@ function Lane({
           </>
         )}
       </div>
-      {expanded ? (
-        <ExpandedCheque close={() => select(undefined)}>{card(expanded, true)}</ExpandedCheque>
-      ) : null}
+      {expanded ? <Overlay close={() => select(undefined)}>{card(expanded, true)}</Overlay> : null}
     </div>
   );
 }
@@ -266,11 +298,19 @@ export function PassView(props: Props) {
     }, 500);
     return () => clearInterval(id);
   }, [recent]);
-  const completed = bills
-    .filter((bill) => project(bill).completedAt != null)
-    .sort((a, b) => project(b).completedAt! - project(a).completedAt!);
-  const main = bills.filter((bill) => inPass(bill, now) || props.recovery?.(bill));
-  const calls = activeCalls(bills, now);
+  const current = held ?? props;
+  const history = recentBills(bills);
+  const fresh = history.filter(({ at }) => now - at < 90000);
+  const lane = (queue: PassQueue) => (
+    <Lane
+      {...current}
+      key={mode + queue}
+      cards={mode === 'cards'}
+      queue={queue}
+      bills={laneBills(bills, queue, now, (bill) => Boolean(current.recovery?.(bill)))}
+      compact={compact}
+    />
+  );
   const seconds = Math.max(0, Math.ceil((until - now) / 1000));
   const work = workload(bills, now);
   const metrics = [
@@ -280,7 +320,6 @@ export function PassView(props: Props) {
     ['Ready / hot holding', work.ready.length],
   ];
 
-  const visible = recent ? completed : main;
   return (
     <main
       className="pass"
@@ -306,10 +345,12 @@ export function PassView(props: Props) {
         ) : null}
       </div>
       <div className="toolbar">
-        <h1>
-          <span>nomi</span> {queues ? 'Queues' : recent ? 'Recent cheques' : 'Pass'}
-        </h1>
+        <h1>{queues ? 'Queues' : 'Pass'}</h1>
         <time>{clock.format(now)}</time>
+        <div className="passFeedback">
+          {seconds ? <span role="status">Runners called · {seconds}s</span> : null}
+          {undo}
+        </div>
         <div className="counters">
           {metrics.map(([label, count]) => (
             <div key={label}>
@@ -356,62 +397,70 @@ export function PassView(props: Props) {
             </button>
           </>
         ) : null}
-        <button
-          className="switchView"
-          onClick={() => {
-            touch();
-            setQueues(false);
-            setRecent(!queues && !recent);
-          }}
-        >
-          {recent || queues ? '← Back to Pass' : 'Recent cheques · ' + completed.length}
-        </button>
-      </div>
-      <div className="events">
-        <div role="status" className={seconds ? 'active' : ''}>
-          <Bell />
-          {seconds ? 'Runners already called · ' + seconds + 's' : 'Recently buzzed'}
-        </div>
-        <div className="calls">
-          {calls.map((call, index) => (
-            <span key={index}>
-              <b>
-                {call.takeaway ? '#' : 'T'}
-                {call.ref}
-              </b>{' '}
-              {names[call.target]} ×{call.quantity} <small>{age(call.at, now)}</small>
-            </span>
-          ))}
-        </div>
-
-        {undo}
       </div>
       {queues ? (
         <QueuePreview work={work} now={now} />
-      ) : visible.length ? (
-        <div className={mode === 'cards' ? 'lanes cardLayout' : 'lanes'}>
-          {[false, true].map((takeaway) => {
-            const lane = visible.filter((b) => (b.serviceType === 'takeaway') === takeaway);
-            return lane.length ? (
-              <Lane
-                {...(held ?? props)}
-                key={mode + String(takeaway) + String(recent)}
-                cards={mode === 'cards'}
-                takeaway={takeaway}
-                bills={
-                  recent
-                    ? lane
-                    : arrangeLane(lane, now, (bill) => Boolean((held ?? props).recovery?.(bill)))
-                }
-                compact={compact}
-              />
-            ) : null;
-          })}
-        </div>
       ) : (
-        <p className="empty">
-          {recent ? 'No completed cheques still open' : 'No outstanding food'}
-        </p>
+        <>
+          <div className={mode === 'cards' ? 'lanes cardLayout' : 'lanes'}>
+            <div role="region" aria-label="Eat in" className="eatQueues">
+              {lane('starters')}
+              {lane('desserts')}
+              {lane('mains')}
+            </div>
+            {lane('takeaway')}
+          </div>
+          <button
+            aria-label="Recently buzzed"
+            className={'recentTab' + (fresh.length ? ' fresh' : '')}
+            aria-haspopup="dialog"
+            aria-expanded={recent}
+            onClick={() => {
+              touch();
+              setRecent(true);
+            }}
+          >
+            <Bell />
+            <span>Recently buzzed</span>
+            <b>{fresh.length}</b>
+          </button>
+          {recent ? (
+            <Overlay drawer close={() => setRecent(false)}>
+              <div className="drawerList">
+                {history.length === 0 ? <p className="empty">No calls for open cheques</p> : null}
+                {history.map(({ bill, at, title }, index) => {
+                  const prompt = current.recovery?.(bill);
+                  return (
+                    <div
+                      key={bill.billId}
+                      className={bill.serviceType === 'takeaway' ? 'lane takeout' : 'lane'}
+                    >
+                      {index === fresh.length ? <h3>Earlier · still open</h3> : null}
+                      <div className="lastBuzz">
+                        <b>{title}</b>
+                        <span>{age(at, now)} ago</span>
+                      </div>
+                      <PassCard
+                        bill={bill}
+                        now={now}
+                        compact={false}
+                        ringing={until > now}
+                        repeatOnly
+                        recovery={prompt}
+                        disabled={current.disabled || Boolean(prompt)}
+                        onCall={(target, repeat) => {
+                          if (repeat) {
+                            current.buzz(bill, target, true);
+                          }
+                        }}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </Overlay>
+          ) : null}
+        </>
       )}
     </main>
   );

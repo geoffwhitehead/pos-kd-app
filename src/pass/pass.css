@@ -16,7 +16,7 @@
     Arial,
     sans-serif;
   font-variant-numeric: tabular-nums;
-  padding: 0 1em 1.4em;
+  padding: 0 10px 5px;
 }
 .pass :is(h1, h2) {
   margin: 0;
@@ -47,18 +47,16 @@
 }
 .pass .demoBar,
 .pass .toolbar,
-.pass .events,
 .pass .counters,
 .pass .actions,
 .pass .course,
-.pass [role='status'],
-.pass .calls {
+.pass .passFeedback {
   display: flex;
   align-items: center;
   gap: 0.65em;
 }
 .pass .demoBar {
-  padding: 0.6em 0;
+  padding: 3px 0;
   font-size: 0.8em;
   color: var(--gold);
   flex-wrap: wrap;
@@ -72,84 +70,102 @@
 }
 .pass .demoBar button {
   font-size: 0.95em;
-  min-height: 36px;
+  min-height: 32px;
   background: transparent;
   color: var(--dull);
   border-radius: 7px;
 }
+
 .pass .toolbar {
   border-block: 1px solid var(--line);
-  padding: 0.45em 0;
+  padding: 3px 0;
   flex-wrap: wrap;
+  gap: 10px;
 }
 .pass h1 {
-  font-size: 1.5em;
-  white-space: nowrap;
-}
-.pass h1 span {
-  font:
-    bold 1.4em/1 Georgia,
-    serif;
-  letter-spacing: -0.08em;
-  color: var(--green);
-  margin-right: 0.4em;
+  font-size: 21px;
 }
 .pass time {
   color: var(--dull);
-  font-weight: 600;
+  font-size: 14px;
+}
+.pass .toolbar button {
+  min-height: 40px;
+  font-size: 14px;
+  border-radius: 7px;
 }
 .pass .counters {
   flex: 1;
   justify-content: center;
-  gap: 1.5em;
+  gap: 1.4em;
+  font-size: 13px;
   color: var(--dull);
-  font-size: 0.82em;
 }
 .pass .counters div {
   display: flex;
   align-items: center;
-  gap: 0.45em;
+  gap: 5px;
 }
 .pass .counters b {
   color: var(--ink);
-  font-size: 1.8em;
+  font-size: 18px;
 }
-.pass .switchView {
-  color: var(--green);
-  border-color: #3b766b;
-  background: #163632;
-}
-.pass .events {
-  min-height: 3.5em;
-  padding: 0.3em 0;
-  font-size: 0.94em;
-}
-.pass .calls {
-  overflow: auto;
-  flex: 1;
-  white-space: nowrap;
-}
-.pass .calls span {
-  background: #1d2b37;
-  padding: 0.45em 0.75em;
-  border-radius: 7px;
-}
-.pass .calls b,
-.pass .active,
-.pass .ready {
-  color: var(--green);
-}
-.pass .calls small {
-  margin-left: 0.45em;
-  color: var(--dull);
-}
-.pass [role='status'] {
-  flex-shrink: 0;
-  font-weight: 700;
-}
-.pass .events button {
+.pass .passFeedback {
+  font-size: 14px;
   color: var(--gold);
-  min-height: 48px;
+}
+.pass .passFeedback:empty {
+  display: none;
+}
+.pass .passFeedback button {
+  color: var(--gold);
+}
+
+.pass:has(.lanes) {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+.pass .lanes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  flex: 1;
+  min-height: 0;
+  margin-right: 46px;
+}
+.pass .eatQueues {
+  grid-row: span 2;
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 3fr);
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  column-gap: 12px;
+}
+.pass .mains {
+  grid-column: 1 / -1;
+}
+.pass .lane.desserts {
+  --accent: #d7b7ff;
+  --wash: #eadbfa;
+  --action: #604286;
+  --dark: #362448;
+}
+.pass .lane.starters {
+  --accent: #9cd4ff;
+  --wash: #d7edff;
+  --action: #145a83;
+  --dark: #103452;
+}
+.pass .noWork {
+  font-size: 14px;
+  color: var(--dull);
+  padding: 8px 0;
+}
+.pass .lanes .lane {
+  display: grid;
+  grid-template-rows: 30px minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
 }
 .pass .lane {
   --accent: #74e2c4;
@@ -157,7 +173,7 @@
   --action: #006052;
   --paper: #fffef7;
   --dark: #12342f;
-  margin-bottom: 4px;
+  margin-bottom: 0;
 }
 .pass .takeout {
   --accent: #ffbf66;
@@ -171,7 +187,7 @@
   align-items: center;
   gap: 8px;
   color: var(--accent);
-  height: 42px;
+  height: 30px;
 }
 .pass .laneLabel h2 {
   font:
@@ -199,10 +215,12 @@
   position: relative;
   display: grid;
   grid-auto-flow: column;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
   grid-auto-columns: min(100%, var(--slip-width));
   gap: 9px;
   align-items: start;
-  padding: 2px 0 6px;
+  padding: 1px 0 4px;
   overflow-x: auto;
 }
 .pass .ticketMeasure {
@@ -222,6 +240,11 @@
   border-color: var(--gold);
 }
 .pass .slipStack {
+  max-height: 100%;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #617782 transparent;
+  grid-auto-rows: max-content;
   display: grid;
   gap: 6px;
   min-width: 0;
@@ -312,10 +335,11 @@
 .pass .ticket header {
   background: var(--wash);
   color: var(--dark);
-  padding: 6px 8px 5px;
+  padding: 5px 8px;
   border-top: 4px solid var(--accent);
 }
-.pass .ticket h2 {
+.pass .ticket .number {
+  display: block;
   font:
     800 25px/1.07 Arial,
     sans-serif;
@@ -344,7 +368,7 @@
   gap: 5px;
   flex-wrap: wrap;
 }
-.pass .paperHead > div {
+.pass .paperHead > h2 {
   flex: 1;
 }
 .pass .paperHead > b {
@@ -360,7 +384,7 @@
 }
 .pass .detail {
   font-size: 0.96em;
-  margin-top: 5px;
+  margin-top: 3px;
 }
 .pass .slip .late,
 .pass .ticket .late,
@@ -479,6 +503,210 @@
 .pass .recovery button {
   flex: 1;
 }
+
+.pass .paperHead .openBill {
+  flex: 1;
+  padding: 0;
+  border: 0;
+  text-align: left;
+  background: transparent;
+  color: inherit;
+  line-height: 1;
+  min-height: 42px;
+}
+.pass .kind {
+  display: block;
+}
+
+.pass .tickets .ticket {
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--action) transparent;
+}
+
+/* Keep controls reachable while the dish list scrolls. Exception and
+   mixed-category receipts can also scroll as a whole. */
+.pass .tickets .ticket:not(:has(.recovery)):has(section:only-of-type) {
+  display: flex;
+  flex-direction: column;
+}
+.pass .tickets .ticket header,
+.pass .tickets .course,
+.pass .tickets .actions {
+  flex-shrink: 0;
+}
+.pass .tickets .ticket:not(:has(.recovery)) > section:only-of-type {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.pass .tickets .dishLines:has(.dish) {
+  min-height: 1.25em;
+  overflow-y: auto;
+  scrollbar-color: var(--action) transparent;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.pass .tickets .dishLines:not(:has(.dish)) {
+  display: none;
+}
+.pass .tickets .dishLines .dish:first-child {
+  margin-top: 0;
+}
+.pass .tickets .dishLines .dish:last-child {
+  margin-bottom: 0;
+}
+.pass .tickets .dishLines .dish:only-child {
+  min-height: 1.25em;
+}
+.pass .ticket.complete header {
+  filter: saturate(0.48);
+}
+.pass .recentTab {
+  position: fixed;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  writing-mode: vertical-rl;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 46px;
+  padding: 13px 0;
+  border-radius: 10px 0 0 10px;
+  font-size: 14px;
+  z-index: 2;
+}
+.pass .recentTab b {
+  writing-mode: horizontal-tb;
+  background: var(--back);
+  border-radius: 15px;
+  min-width: 24px;
+  padding: 3px;
+}
+.pass .recentTab.fresh {
+  background: #163632;
+  color: var(--green);
+  border-color: #3b766b;
+}
+.pass .recentDrawer {
+  margin: 0 0 0 auto;
+  height: 100dvh;
+  max-height: none;
+  width: min(100%, 390px);
+  max-width: 100%;
+  border: 0;
+  border-left: 1px solid var(--line);
+  padding: 0;
+  color: var(--ink);
+  background: var(--back);
+  overscroll-behavior: contain;
+}
+.pass .recentDrawer::backdrop {
+  background: #02080f9c;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pass .recentDrawer[open] {
+    animation: showCalls 0.18s ease-out;
+  }
+  @keyframes showCalls {
+    from {
+      transform: translateX(100%);
+    }
+  }
+}
+.pass .drawerHead,
+.pass .lastBuzz {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.pass .drawerHead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--card);
+  padding: 8px 14px;
+  font-size: 14px;
+}
+.pass .drawerList {
+  padding: 0 15px 22px;
+}
+.pass .drawerList h3 {
+  color: var(--dull);
+  font-size: 14px;
+  margin: 16px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.pass .lastBuzz {
+  margin: 14px 0 6px;
+  font-size: 14px;
+  color: var(--accent);
+}
+@media (max-width: 1280px) {
+  .pass .counters {
+    font-size: 12px;
+    gap: 10px;
+  }
+  .pass .toolbar {
+    gap: 6px;
+  }
+  .pass .passFeedback {
+    font-size: 12px;
+  }
+}
+@media (max-width: 1100px) {
+  .pass .counters {
+    flex-basis: 100%;
+    order: 5;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+  .pass time {
+    margin-right: auto;
+  }
+}
+@media (max-width: 850px), (max-height: 670px) {
+  .pass:has(.lanes) {
+    height: auto;
+  }
+  .pass .lanes {
+    grid-template-rows: repeat(3, 305px);
+    flex: none;
+  }
+}
+@media (max-width: 850px) {
+  .pass .lanes {
+    grid-template-rows: repeat(4, 305px);
+    margin-right: 36px;
+  }
+  .pass .eatQueues {
+    grid-row: span 3;
+    grid-template-columns: 100%;
+    grid-template-rows: repeat(3, 305px);
+  }
+  .pass .desserts {
+    grid-row: 3;
+  }
+  .pass .recentTab {
+    min-width: 43px;
+    top: 132px;
+    transform: none;
+  }
+
+  .pass .demoBar {
+    gap: 4px;
+  }
+  .pass .demoBar span {
+    margin-right: 0;
+  }
+  .pass .toolbar .layoutChoice {
+    flex: 0 0 auto;
+  }
+}
 @media (max-width: 600px) {
   .pass .tickets {
     grid-auto-columns: 100%;
@@ -486,65 +714,22 @@
   .pass .ticketMeasure {
     width: 100%;
   }
-  .pass .compactToggle {
-    display: none;
-  }
-}
-@media (max-width: 1200px) {
-  .pass .counters {
-    order: 5;
-    flex-basis: 100%;
-    justify-content: flex-start;
-  }
-  .pass time {
-    margin-right: auto;
-  }
-}
-@media (max-width: 680px) {
-  .pass {
-    padding: 0 0.65em 1em;
-  }
-  .pass .demoBar {
-    gap: 0.4em;
-  }
-  .pass .demoBar span {
-    margin-right: 0;
-  }
   .pass .counters {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 0.2em;
-  }
-  .pass .events {
-    flex-wrap: wrap;
-  }
-  .pass .calls {
-    order: 4;
-    flex-basis: 100%;
-  }
-  .pass .events button {
-    margin-left: auto;
-  }
-  .pass .toolbar button {
-    flex: auto;
-  }
-  .pass time {
-    margin: 0 0 0 auto;
-  }
-  .pass .ticket {
-    max-width: none;
-  }
-  .pass .toolbar h1 {
-    flex: 1 0 68%;
+    gap: 1px;
   }
   .pass .toolbar {
-    gap: 0.5em;
+    gap: 5px;
   }
-  .pass .events {
-    position: sticky;
-    top: 0;
-    background: var(--back);
-    z-index: 1;
+  .pass .toolbar .compactToggle {
+    padding: 0 6px;
+  }
+  .pass .passFeedback {
+    order: 4;
+  }
+  .pass .laneLabel > span {
+    font-size: 11px;
   }
 }
 .pass .queues {
@@ -587,10 +772,9 @@
   line-height: 1.55;
 }
 
-@media (min-width: 950px) and (max-height: 970px) {
+@media (min-width: 851px) and (max-height: 970px) {
   .pass {
     --slip-width: calc(212px * var(--display-scale, 1));
-    padding-bottom: 4px;
   }
   .pass .slipStack {
     gap: 4px;
@@ -598,13 +782,23 @@
   .pass .slip {
     padding-block: 4px;
   }
-  .pass .lanes:not(.cardLayout):has(.lane + .lane) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) var(--slip-width);
-    gap: 14px;
+  .pass .lanes .lane {
+    grid-template-rows: 26px minmax(0, 1fr);
   }
-  .pass .lanes:not(.cardLayout):has(.dine) .takeout .laneLabel > span {
-    display: none;
+  .pass .laneLabel {
+    height: 26px;
+  }
+  .pass .ticket .detail {
+    margin-top: 1px;
+  }
+  .pass .tickets .ticket header {
+    padding: 2px 7px;
+  }
+  .pass .tickets .ticket section {
+    padding: 3px 6px;
+  }
+  .pass .tickets .actions {
+    margin-top: 2px;
   }
 }
 .pass .controllerBar button {
@@ -612,4 +806,20 @@
 }
 .pass .demoBar:has([role='alert']) {
   color: var(--gold);
+}
+
+.pass .course:has(+ .dishLines[tabindex])::after {
+  content: 'Scroll ↕';
+  background: var(--wash);
+  color: var(--dark);
+  font-weight: 700;
+  padding: 0 4px;
+  border-radius: 3px;
+}
+.pass .course:has(+ .dishLines[tabindex]) span:empty {
+  display: none;
+}
+.pass .tickets .dishLines:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: -2px;
 }

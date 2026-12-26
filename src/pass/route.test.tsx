@@ -12,8 +12,10 @@ it('mounts the Pass demo without a session, live API, or serial access', async (
     Object.defineProperty(navigator, 'serial', { value: serial, configurable: true });
     history.replaceState(null, '', '/pass/demo?service=quiet');
     render(<App />);
+    // The route loads the demo bundle through React.lazy on first mount.
+    await screen.findByRole('heading', { name: 'Pass' }, { timeout: 3500 });
     fireEvent.click(
-      within(await screen.findByRole('article', { name: 'Takeaway 104' })).getByRole('button', {
+      within(screen.getByRole('article', { name: 'Takeaway 104' })).getByRole('button', {
         name: 'Made & buzz',
       })
     );

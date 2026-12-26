@@ -27,24 +27,29 @@ afterEach(() => {
 it('selects one cheque per crowded row without alerting or exposing any covered buzz controls', async () => {
   render(<Demo />);
   tap('Cards');
-  const dine = within(screen.getByRole('region', { name: 'Eat in' }));
+  const dine = within(screen.getByRole('region', { name: 'Mains' }));
   const takeaway = within(screen.getByRole('region', { name: 'Takeaway' }));
   expect(dine.getAllByRole('article')).toHaveLength(1);
   expect(takeaway.getAllByRole('article')).toHaveLength(1);
   expect(takeaway.getAllByText('Made & buzz')).toHaveLength(1);
   tap('Bring Table 21 to front');
   tap('Bring Takeaway 104 to front');
-  expect(dine.getByText('Chicken dumplings')).toBeVisible();
+  expect(dine.getByText('Panang curry')).toBeVisible();
+  expect(dine.getByRole('button', { name: 'Buzz mains' })).toBeDisabled();
   expect(takeaway.getByText('Peanut allergy')).toBeVisible();
   expect(screen.getByText('0 signals')).toBeVisible();
   await act(async () => {
-    tap('Buzz starters');
+    fireEvent.click(
+      within(screen.getByRole('region', { name: 'Starters' }))
+        .getByRole('article', { name: 'Table 21' })
+        .querySelector('button.buzz')!
+    );
   });
   expect(screen.getByText('1 signal')).toBeVisible();
   expect(button('Undo · 21')).toBeVisible();
   tap('Stacks');
   expect(
-    within(screen.getByRole('region', { name: 'Eat in' })).getAllByRole('article')
+    within(screen.getByRole('region', { name: 'Mains' })).getAllByRole('article')
   ).toHaveLength(6);
   expect(screen.getByText('1 signal')).toBeVisible();
 });
@@ -65,11 +70,12 @@ it('keeps selection by bill through reordering and replaces a removed bill witho
       : bill
   );
   rerender(board(changed));
-  expect(screen.getByRole('article', { name: 'Table 14' })).toBeVisible();
+  const mains = within(screen.getByRole('region', { name: 'Mains' }));
+  expect(mains.getByRole('article', { name: 'Table 14' })).toBeVisible();
   rerender(board(orders.filter((bill) => bill.displayRef !== '14')));
-  expect(screen.getByRole('article', { name: 'Table 12' })).toBeVisible();
+  expect(mains.getByRole('article', { name: 'Table 6' })).toBeVisible();
   rerender(board(demoBills(now)));
-  expect(screen.getAllByRole('article')).toHaveLength(9);
+  expect(screen.getAllByRole('article')).toHaveLength(12);
 });
 
 it('saves both choices for this display only, with demo settings kept separate', () => {
@@ -107,5 +113,7 @@ it('falls back to session choices if local preferences are unavailable', () => {
   render(board());
   tap('Cards');
   tap('Bring Table 21 to front');
-  expect(screen.getByText('Chicken dumplings')).toBeVisible();
+  expect(
+    within(screen.getByRole('region', { name: 'Mains' })).getByRole('article', { name: 'Table 21' })
+  ).toBeVisible();
 });

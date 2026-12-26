@@ -167,8 +167,14 @@ export function demoBills(now: number, busyService = false) {
         [
           ['starters', 1, 'Sharing platter'],
           ['mains', 2, 'Weeping tiger'],
-          ['mains', 1, 'Papaya salad'],
+          ['mains', 1, 'Papaya salad', 'Mild'],
           ['mains', 2, 'Sticky rice'],
+          ['mains', 1, 'Yellow curry', undefined, 'Chicken'],
+          ['mains', 1, 'Pad see ew', 'No egg', 'Tofu'],
+          ['mains', 1, 'Crispy sea bass'],
+          ['mains', 1, 'Coconut rice'],
+          ['mains', 1, 'Stir fried morning glory'],
+          ['mains', 1, 'Prawn fried rice'],
         ],
         { called: 14 }
       ),

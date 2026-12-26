@@ -1,26 +1,37 @@
 import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Settings } from '../foh/displaySettings';
-import { names, project, type PassBill } from './dispatch';
+import { courseView, type PassBill, type PassQueue } from './dispatch';
 import { age, timer } from './passTimers';
 import { activity } from './passLayout';
 
 type Props = {
   bills: PassBill[];
+  queue: PassQueue;
   now: number;
   compact: boolean;
   renderCard: (bill: PassBill) => ReactNode;
   recovery?: (bill: PassBill) => ReactNode;
 };
 
-function Edge({ bill, now, needsHelp }: { bill: PassBill; now: number; needsHelp: boolean }) {
-  const { takeaway, completedAt, remaining, courses } = project(bill);
+function Edge({
+  bill,
+  now,
+  needsHelp,
+  queue,
+}: {
+  bill: PassBill;
+  now: number;
+  needsHelp: boolean;
+  queue: PassQueue;
+}) {
+  const { takeaway, completedAt, remaining, courses } = courseView(bill, queue);
   const next = courses.find((course) => course.outstanding.length);
-  const { label, tone } = timer(bill, now, useContext(Settings));
-  const event = activity(bill, now);
+  const { label, tone } = timer(bill, now, useContext(Settings), queue);
+  const event = activity(bill, now, queue);
   const time = completedAt != null || takeaway ? label : age(event.at, now);
   const upcoming = courses.flatMap((course) => course.outstanding);
-  const lines = upcoming.length ? upcoming : bill.items;
-  const notes = bill.items.some((item) => item.printMessage);
+  const lines = upcoming.length ? upcoming : courses.flatMap((course) => course.items);
+  const notes = lines.some((item) => item.printMessage);
   return (
     <>
       <span className="cardHead">
@@ -30,26 +41,31 @@ function Edge({ bill, now, needsHelp }: { bill: PassBill; now: number; needsHelp
         </strong>
         <b className={tone}>{time}</b>
       </span>
-      <span className="cardBody" id={'card-info-' + bill.billId}>
+      <span className="cardBody" id={'card-info-' + queue + '-' + bill.billId}>
         <b>
-          {takeaway ? bill.partyName || 'Collection' : completedAt != null ? 'Sent' : event.label}
+          {takeaway
+            ? bill.partyName || 'Collection'
+            : completedAt != null
+              ? 'Sent'
+              : next?.locked
+                ? label
+                : event.label}
         </b>
         {needsHelp ? (
           <em>Check pager</em>
         ) : (
           <>
             <span className="cardSummary">
-              {next ? <strong>{takeaway ? 'To pack' : names[next.key]}</strong> : null}
+              {next?.key === 'unmapped' ? <strong>Check category</strong> : null}
               <span>{remaining ? remaining + ' left' : '✓ Done'}</span>
             </span>
             {notes ? <em>Note</em> : null}
             <span className="cardDishes">
-              {lines.slice(0, 3).map((item) => (
+              {lines.map((item) => (
                 <span key={item.billItemId}>
                   {item.quantity}× {item.name}
                 </span>
               ))}
-              {lines.length > 3 ? <b>+{lines.length - 3} more</b> : null}
             </span>
           </>
         )}
@@ -60,7 +76,7 @@ function Edge({ bill, now, needsHelp }: { bill: PassBill; now: number; needsHelp
 
 // Only the front cheque contains controls. The overlapping paper is decorative,
 // so every other exposed surface is a single, keyboard-accessible button.
-export function CardRow({ bills, now, compact, renderCard, recovery }: Props) {
+export function CardRow({ bills, now, compact, renderCard, recovery, queue }: Props) {
   const [selected, select] = useState<string>();
   const index = Math.max(
     0,
@@ -121,13 +137,13 @@ export function CardRow({ bills, now, compact, renderCard, recovery }: Props) {
             className={'cardEdge ' + (position < index ? 'beforeCard' : 'afterCard')}
             style={{ zIndex: bills.length - depth }}
             aria-label={'Bring ' + title + ' to front'}
-            aria-describedby={'card-info-' + bill.billId}
+            aria-describedby={'card-info-' + queue + '-' + bill.billId}
             onClick={(event) => {
               keyboard.current = event.detail === 0;
               select(bill.billId);
             }}
           >
-            <Edge bill={bill} now={now} needsHelp={Boolean(recovery?.(bill))} />
+            <Edge queue={queue} bill={bill} now={now} needsHelp={Boolean(recovery?.(bill))} />
           </button>
         );
       })}

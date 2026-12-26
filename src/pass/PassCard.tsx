@@ -1,7 +1,14 @@
-import { useContext, type ReactNode } from 'react';
+import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Settings } from '../foh/displaySettings';
 import { formatShortTime } from '../lib/format';
-import { names, project, quantity, type PassBill, type Target } from './dispatch';
+import {
+  names,
+  courseView,
+  quantity,
+  type PassQueue,
+  type PassBill,
+  type Target,
+} from './dispatch';
 import { age, timer } from './passTimers';
 
 export function Bell() {
@@ -51,6 +58,34 @@ function grouped(items: PassBill['items'], outstanding: PassBill['items']) {
   return [...rows.values()];
 }
 
+function DishLines({ children, label }: { children: ReactNode; label: string }) {
+  const list = useRef<HTMLDivElement>(null);
+  const [scrollable, setScrollable] = useState(false);
+  useLayoutEffect(() => {
+    const node = list.current!;
+    const measure = () => setScrollable(node.scrollHeight > node.clientHeight + 1);
+    measure();
+    if (typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    observer.observe(node.firstElementChild!);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div
+      ref={list}
+      className="dishLines"
+      tabIndex={scrollable ? 0 : undefined}
+      role={scrollable ? 'group' : undefined}
+      aria-label={scrollable ? label : undefined}
+    >
+      <div>{children}</div>
+    </div>
+  );
+}
+
 type Props = {
   disabled?: boolean;
   recovery?: ReactNode;
@@ -58,13 +93,36 @@ type Props = {
   now: number;
   compact: boolean;
   ringing: boolean;
+  queue?: PassQueue;
+  onOpen?: () => void;
+  repeatOnly?: boolean;
   onCall: (target: Target, repeat: boolean) => void;
 };
-export function PassCard({ bill, now, compact, ringing, onCall, disabled, recovery }: Props) {
-  const { takeaway, courses, completedAt, canSendAll } = project(bill);
-  const { label, tone } = timer(bill, now, useContext(Settings));
+export function PassCard({
+  bill,
+  now,
+  compact,
+  ringing,
+  onCall,
+  disabled,
+  recovery,
+  queue,
+  onOpen,
+  repeatOnly,
+}: Props) {
+  const { takeaway, courses, completedAt, canSendAll } = courseView(bill, queue);
+  const count = quantity(courses.flatMap((course) => course.items));
+  const { label, tone } = timer(bill, now, useContext(Settings), queue);
   const ref = (takeaway ? 'Takeaway ' : 'Table ') + bill.displayRef;
-  const unknown = courses.some((course) => course.key === 'unmapped' && course.outstanding.length);
+  const unknown = courseView(bill).courses.some(
+    (course) => course.key === 'unmapped' && course.outstanding.length
+  );
+  const heading = (
+    <>
+      <span className="kind">{queue ? names[queue] : takeaway ? 'Takeaway' : 'Eat in'}</span>
+      <span className="number">{takeaway ? '#' + bill.displayRef : ref}</span>
+    </>
+  );
   const first = Math.min(
     ...bill.items.map((item) => Date.parse(item.addedAt ?? '')).filter(Number.isFinite)
   );
@@ -75,11 +133,19 @@ export function PassCard({ bill, now, compact, ringing, onCall, disabled, recove
     >
       <header>
         <div className="paperHead">
-          <div>
-            <span className="kind">{takeaway ? 'Takeaway' : 'Eat in'}</span>
-            <h2>{takeaway ? '#' + bill.displayRef : ref}</h2>
-          </div>
-          {canSendAll ? (
+          {onOpen ? (
+            <button
+              className="openBill"
+              aria-label={'View full cheque for ' + ref}
+              aria-haspopup="dialog"
+              onClick={onOpen}
+            >
+              {heading}
+            </button>
+          ) : (
+            <h2>{heading}</h2>
+          )}
+          {canSendAll && !repeatOnly ? (
             <button disabled={disabled} className="together" onClick={() => onCall('all', false)}>
               {unknown ? 'Buzz all including unmapped' : 'Buzz all'}
             </button>
@@ -87,7 +153,7 @@ export function PassCard({ bill, now, compact, ringing, onCall, disabled, recove
             <b>
               {takeaway && bill.collectionAt
                 ? 'Due ' + formatShortTime(bill.collectionAt)
-                : quantity(bill.items) + (quantity(bill.items) === 1 ? ' dish' : ' dishes')}
+                : count + (count === 1 ? ' dish' : ' dishes')}
             </b>
           )}
         </div>
@@ -123,53 +189,57 @@ export function PassCard({ bill, now, compact, ringing, onCall, disabled, recove
                       : ''}
               </span>
             </div>
-            {grouped(items, outstanding).map(({ item, total, sent: done }) => {
-              const note = [...item.modifiers, item.printMessage].filter(Boolean).join(' · ');
-              if (compact && !note) {
-                return null;
-              }
-              return (
-                <div key={item.billItemId + (done ? '-sent' : '-pending')} className="dish">
-                  <span className={done ? 'covered' : ''}>
-                    <b>{total}×</b>
-                    <span>{item.name}</span>
-                  </span>
-                  {note ? (
-                    <small>
-                      {item.modifiers.join(' · ')}{' '}
-                      {item.printMessage ? <em>{item.printMessage}</em> : null}
-                    </small>
-                  ) : null}
-                </div>
-              );
-            })}
-            <div className="actions">
-              {key === 'unmapped' && !sent ? (
-                <span className="late">Check print category</span>
-              ) : (
-                <button
-                  disabled={disabled || sent || locked}
-                  className={sent ? 'sent' : 'buzz'}
-                  onClick={() => onCall(key, false)}
-                >
-                  {sent
-                    ? '✓ ' + (takeaway ? 'Made' : 'Sent')
-                    : takeaway
-                      ? 'Made & buzz'
-                      : 'Buzz ' + title.toLowerCase()}
-                </button>
-              )}
-              {sent ? (
-                <button
-                  className="repeat"
-                  disabled={disabled || ringing}
-                  aria-label={'Buzz ' + title.toLowerCase() + ' again'}
-                  onClick={() => onCall(key, true)}
-                >
-                  <Bell />
-                </button>
-              ) : null}
-            </div>
+            <DishLines label={ref + ' · Scroll ' + title}>
+              {grouped(items, outstanding).map(({ item, total, sent: done }) => {
+                const note = [...item.modifiers, item.printMessage].filter(Boolean).join(' · ');
+                if (compact && !note) {
+                  return null;
+                }
+                return (
+                  <div key={item.billItemId + (done ? '-sent' : '-pending')} className="dish">
+                    <span className={done ? 'covered' : ''}>
+                      <b>{total}×</b>
+                      <span>{item.name}</span>
+                    </span>
+                    {note ? (
+                      <small>
+                        {item.modifiers.join(' · ')}{' '}
+                        {item.printMessage ? <em>{item.printMessage}</em> : null}
+                      </small>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </DishLines>
+            {!repeatOnly || sent ? (
+              <div className="actions">
+                {key === 'unmapped' && !sent ? (
+                  <span className="late">Check print category</span>
+                ) : (
+                  <button
+                    disabled={disabled || sent || locked}
+                    className={sent ? 'sent' : 'buzz'}
+                    onClick={() => onCall(key, false)}
+                  >
+                    {sent
+                      ? '✓ ' + (takeaway ? 'Made' : 'Sent')
+                      : takeaway
+                        ? 'Made & buzz'
+                        : 'Buzz ' + title.toLowerCase()}
+                  </button>
+                )}
+                {sent ? (
+                  <button
+                    className="repeat"
+                    disabled={disabled || ringing}
+                    aria-label={'Buzz ' + title.toLowerCase() + ' again'}
+                    onClick={() => onCall(key, true)}
+                  >
+                    <Bell />
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
           </section>
         );
       })}

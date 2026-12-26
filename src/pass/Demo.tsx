@@ -42,7 +42,7 @@ function DemoSession({
   const busy = useRef(new Set<string>());
 
   useEffect(() => {
-    document.title = 'Pass demo · Nomi';
+    document.title = 'Pass demo';
 
     const interval = window.setInterval(() => {
       setNow(readTime());
