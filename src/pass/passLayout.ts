@@ -99,3 +99,25 @@ export function recentBills(bills: PassBill[]) {
     })
     .sort((left, right) => right.at - left.at);
 }
+
+export const runnerWindowMs = 5 * 60000;
+
+export function runnerCalls(bills: PassBill[], now: number) {
+  return bills
+    .flatMap((bill) => {
+      // A repeat replaces the course's last stamp. All ready stamps several
+      // courses at the same instant, so show one destination for that call.
+      const groups = new Map<number, Target[]>();
+      for (const [course, stamp] of Object.entries(bill.stamps)) {
+        if (!Number.isFinite(stamp.last) || now - stamp.last >= runnerWindowMs) {
+          continue;
+        }
+        groups.set(stamp.last, [...(groups.get(stamp.last) ?? []), course as Target]);
+      }
+      return Array.from(groups, ([at, targets]) => {
+        const target = targets.length === 1 ? targets[0] : 'all';
+        return { bill, at, target, title: names[target] };
+      });
+    })
+    .sort((a, b) => b.at - a.at);
+}

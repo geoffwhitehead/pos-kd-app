@@ -7,6 +7,11 @@
   --gold: #ffcc74;
   --back: #0c1219;
   --card: #16212c;
+  --control: #233342;
+  --border: #455765;
+  --selected: #173933;
+  --selected-border: #448772;
+  color-scheme: dark;
   min-height: 100dvh;
   background: var(--back);
   color: var(--ink);
@@ -18,15 +23,88 @@
   font-variant-numeric: tabular-nums;
   --board-padding: 10px;
   --recent-space: 46px;
+  --runner-width: clamp(98px, 7.2vw, 118px);
   padding: 0 var(--board-padding) 5px;
+}
+.pass[data-theme='paper'] {
+  --back: #ebe5d9;
+  --card: #faf7ee;
+  --line: #c7beab;
+  --border: #b6aa95;
+  --ink: #302a21;
+  --dull: #645948;
+  --gold: #874806;
+}
+.pass[data-theme='sage'] {
+  --back: #d5e5dc;
+  --card: #ebf5ee;
+  --line: #adc5b6;
+  --border: #95b3a4;
+  --ink: #16382e;
+  --dull: #415f53;
+  --gold: #735009;
+}
+.pass[data-theme='sky'] {
+  --back: #d9e6f4;
+  --card: #f0f6ff;
+  --line: #adbed2;
+  --border: #94aeca;
+  --ink: #162e4c;
+  --dull: #425c77;
+  --gold: #7f4608;
+}
+.pass[data-theme]:not([data-theme='night']) {
+  color-scheme: light;
+  --green: #fff;
+  --control: var(--card);
+  --selected: var(--ink);
+  --selected-border: var(--ink);
+  --chosen-ink: white;
+  --paper-shadow: 0 2px 4px #23334326;
+}
+.pass .themeChoice {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.pass .themeChoice svg {
+  position: absolute;
+  left: 8px;
+  pointer-events: none;
+}
+.pass .themeChoice select {
+  padding: 0 4px 0 31px;
+  min-height: 40px;
+  font:
+    700 14px Arial,
+    sans-serif;
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--control);
+  cursor: pointer;
+}
+.pass[data-theme]:not([data-theme='night']) :is(.laneLabel, .lastBuzz) {
+  color: var(--action);
+}
+.pass[data-theme]:not([data-theme='night']) .ticket {
+  border-inline: 1px solid #42341e24;
+}
+.pass[data-theme]:not([data-theme='night']) .slip {
+  box-shadow: var(--paper-shadow);
+}
+.pass[data-theme]:not([data-theme='night']) .demoBar button:disabled {
+  color: var(--dull);
+  background: transparent;
+  opacity: 0.65;
 }
 .pass :is(h1, h2) {
   margin: 0;
   letter-spacing: -0.04em;
 }
 .pass button {
-  border: 1px solid #455765;
-  background: #233342;
+  border: 1px solid var(--border);
+  background: var(--control);
   color: var(--ink);
   font-weight: 700;
   min-height: 50px;
@@ -128,7 +206,17 @@
   flex-direction: column;
   height: 100dvh;
 }
+.pass .passBoard {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.pass .passBoard:has(.runnerPanel) .lanes {
+  --recent-space: calc(var(--runner-width) + 10px);
+  margin-right: 10px;
+}
 .pass .lanes {
+  min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: repeat(3, minmax(0, 1fr));
@@ -174,13 +262,15 @@
     overflow: visible;
   }
 }
-.pass .lane.desserts {
+.pass .lane.desserts,
+.pass .runnerCall[data-course='desserts'] {
   --accent: #d7b7ff;
   --wash: #eadbfa;
   --action: #604286;
   --dark: #362448;
 }
-.pass .lane.starters {
+.pass .lane.starters,
+.pass .runnerCall[data-course='starters'] {
   --accent: #9cd4ff;
   --wash: #d7edff;
   --action: #145a83;
@@ -197,7 +287,8 @@
   min-width: 0;
   min-height: 0;
 }
-.pass .lane {
+.pass .lane,
+.pass .runnerCall[data-course='mains'] {
   --accent: #74e2c4;
   --wash: #c8f1e3;
   --action: #006052;
@@ -205,7 +296,8 @@
   --dark: #12342f;
   margin-bottom: 0;
 }
-.pass .takeout {
+.pass .takeout,
+.pass .runnerCall[data-course='takeaway'] {
   --accent: #ffbf66;
   --wash: #ffda9b;
   --action: #8a4009;
@@ -270,7 +362,7 @@
 }
 .pass .demoBar [aria-pressed='true'] {
   background: var(--gold);
-  color: #291c0b;
+  color: var(--chosen-ink, #291c0b);
   border-color: var(--gold);
 }
 .pass .slipStack {
@@ -616,17 +708,98 @@
   font-size: 14px;
   z-index: 2;
 }
-.pass .recentTab b {
-  writing-mode: horizontal-tb;
-  background: var(--back);
-  border-radius: 15px;
-  min-width: 24px;
-  padding: 3px;
+.pass .runnerPanel {
+  flex: 0 0 var(--runner-width);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 5px 5px;
+  background: var(--card);
+  border-radius: 7px;
+  margin-top: 2px;
 }
-.pass .recentTab.fresh {
-  background: #163632;
-  color: var(--green);
-  border-color: #3b766b;
+.pass .runnerPanel h2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  flex: none;
+  height: 22px;
+  text-transform: uppercase;
+  font:
+    800 12px/1 Arial,
+    sans-serif;
+  letter-spacing: 0.03em;
+}
+.pass .runnerPanel h2 b {
+  color: var(--dull);
+  font-size: 13px;
+}
+.pass .runnerPanel ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+  display: grid;
+  grid-auto-rows: max-content;
+  gap: 6px;
+}
+.pass .runnerCall {
+  background: var(--wash, #f0f6fa);
+  color: var(--dark, #153443);
+  border-radius: 5px;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  text-align: center;
+  padding: 6px 2px 9px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  position: relative;
+  font:
+    700 13px/1.1 Arial,
+    sans-serif;
+}
+.pass .runnerCall > span:first-child {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.pass .runnerCall strong {
+  font-size: 36px;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+.pass .runnerCall[data-course='takeaway'] strong {
+  font-size: 30px;
+}
+.pass .runnerTime {
+  font-variant-numeric: tabular-nums;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--action, #315767);
+}
+.pass .runnerCall i {
+  position: absolute;
+  inset: auto 0 0;
+  height: 4px;
+  background: var(--action, #315767);
+  transform-origin: left;
+}
+.pass .runnerHistory {
+  margin-top: auto;
+  padding: 0 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 13px;
+  min-height: 44px;
 }
 .pass .chequeDrawer,
 .pass .recentDrawer {
@@ -653,6 +826,14 @@
 }
 .pass .chequeDrawer::backdrop {
   background: #02080f47;
+}
+@media (min-width: 851px) {
+  .pass:has(.runnerPanel) .recentDrawer {
+    margin-right: calc(var(--board-padding) + var(--runner-width) + 10px);
+  }
+  .pass:has(.runnerPanel) .recentDrawer::backdrop {
+    background: #02080f47;
+  }
 }
 .pass .recentDrawer::backdrop {
   background: #02080f9c;
@@ -736,12 +917,35 @@
   .pass:has(.lanes) {
     height: auto;
   }
+  .pass .passBoard {
+    flex: none;
+  }
+  .pass .runnerPanel {
+    position: sticky;
+    top: 4px;
+    align-self: flex-start;
+    max-height: calc(100dvh - 8px);
+  }
   .pass .lanes {
     grid-template-rows: repeat(3, 305px);
-    flex: none;
   }
 }
 @media (max-width: 850px) {
+  .pass .passBoard {
+    --runner-width: 86px;
+  }
+  .pass .runnerPanel h2 {
+    font-size: 10px;
+  }
+  .pass .runnerCall strong {
+    font-size: 30px;
+  }
+  .pass .runnerCall[data-course='takeaway'] strong {
+    font-size: 25px;
+  }
+  .pass .runnerHistory svg {
+    width: 16px;
+  }
   .pass .lanes {
     grid-template-rows: none;
     grid-auto-rows: 305px;

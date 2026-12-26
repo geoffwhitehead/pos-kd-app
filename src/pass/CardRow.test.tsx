@@ -120,3 +120,22 @@ it('falls back to session choices if local preferences are unavailable', () => {
     within(screen.getByRole('region', { name: 'Mains' })).getByRole('article', { name: 'Table 21' })
   ).toBeVisible();
 });
+
+it('previews light themes and keeps display preferences separate from the demo', () => {
+  const theme = () => screen.getByRole('combobox', { name: 'Pass theme' });
+  const display = render(board());
+  expect(theme()).toHaveValue('night');
+  fireEvent.change(theme(), { target: { value: 'sage' } });
+  display.unmount();
+  const again = render(board());
+  expect(theme()).toHaveValue('sage');
+  again.unmount();
+  history.replaceState(null, '', '/pass/demo?theme=sky&layout=cards');
+  render(<Demo />);
+  expect(theme()).toHaveValue('sky');
+  fireEvent.change(theme(), { target: { value: 'paper' } });
+  tap('Reset');
+  expect(theme()).toHaveValue('paper');
+  expect(location.search).toContain('theme=paper');
+  expect(button('Cards')).toHaveAttribute('aria-pressed', 'true');
+});

@@ -217,3 +217,33 @@ it('dismisses cheque details without calling or changing course progress', async
   expect(table('Table 12', 'Mains').getByRole('button', { name: 'Ready · mains' })).toBeDisabled();
   expect(screen.getByText('0 signals')).toBeVisible();
 });
+
+it('shows runner destinations until expiry, including repeat calls from history, undo and payment', async () => {
+  render(<Demo />);
+  await click(button('Quiet'));
+  const runners = () => screen.queryByRole('complementary', { name: 'Runner calls' });
+  await click(button('+5 min'));
+  expect(runners()).toBeNull();
+  await click(table('Table 12', 'Starters').getByRole('button', { name: 'Ready · starters' }));
+  expect(runners()).toHaveTextContent('Table12Starters5:00');
+  await click(button('Undo · 12'));
+  expect(runners()).toBeNull();
+  await click(table('Takeaway 104').getByRole('button', { name: 'Ready · takeaway' }));
+  expect(runners()).toHaveTextContent('#104');
+  tick(299000);
+  expect(runners()).toHaveTextContent('0:01');
+  await click(button('Buzz takeaway again'));
+  tick(1000);
+  expect(screen.queryByRole('article', { name: 'Takeaway 104' })).toBeNull();
+  expect(runners()).toHaveTextContent('4:59');
+  tick(299000);
+  expect(runners()).toBeNull();
+  await click(button('Recently buzzed'));
+  const drawer = within(screen.getByRole('dialog'));
+  const target = within(drawer.getByRole('article', { name: 'Takeaway 104' }));
+  await click(target.getByRole('button', { name: 'Buzz takeaway again' }));
+  await click(button('Close ×'));
+  expect(runners()).toHaveTextContent('#104');
+  await click(button('Pay #104'));
+  expect(runners()).toBeNull();
+});

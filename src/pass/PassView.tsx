@@ -1,13 +1,20 @@
 import { useContext, useLayoutEffect, useEffect, useRef, useState, type ReactNode } from 'react';
 import { courseView, names, type PassQueue, type PassBill, type Target } from './dispatch';
 import { Settings } from '../foh/displaySettings';
-import { activity, laneBills, recentBills, layout } from './passLayout';
+import {
+  activity,
+  laneBills,
+  recentBills,
+  layout,
+  runnerCalls,
+  runnerWindowMs,
+} from './passLayout';
 import { age, timer } from './passTimers';
 import { Bell, PassCard, itemLabel } from './PassCard';
 import { workload } from './workload';
 import { QueuePreview } from './QueuePreview';
 import { CardRow } from './CardRow';
-import { usePassPreferences } from './passPreferences';
+import { themes, usePassPreferences } from './passPreferences';
 import './pass.css';
 import './cards.css';
 
@@ -287,6 +294,61 @@ function Lane({
     </div>
   );
 }
+function RunnerPanel({
+  calls,
+  now,
+  children,
+}: {
+  calls: ReturnType<typeof runnerCalls>;
+  now: number;
+  children: ReactNode;
+}) {
+  const list = useRef<HTMLOListElement>(null);
+  const newest = calls[0];
+  useLayoutEffect(() => {
+    if (list.current) {
+      list.current.scrollTop = 0;
+    }
+  }, [newest?.at, newest?.bill.billId]);
+  if (!newest) {
+    return children;
+  }
+  return (
+    <aside className="runnerPanel" aria-label="Runner calls">
+      <h2>
+        Runners <b>{calls.length}</b>
+      </h2>
+      <ol ref={list}>
+        {calls.map(({ bill, at, target, title }) => {
+          const takeaway = bill.serviceType === 'takeaway';
+          const description = takeaway ? bill.partyName : title;
+          const remaining = Math.min(runnerWindowMs, at + runnerWindowMs - now);
+          const seconds = Math.ceil(remaining / 1000);
+          const countdown = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+          return (
+            <li key={bill.billId + ':' + at} className="runnerCall" data-course={target}>
+              <span>{takeaway ? 'Takeaway' : 'Table'}</span>
+              <strong>
+                {takeaway ? '#' : ''}
+                {bill.displayRef}
+              </strong>
+              {description ? <b>{description}</b> : null}
+              <span className="runnerTime" aria-label={countdown + ' remaining'}>
+                {countdown}
+              </span>
+              <i
+                aria-hidden="true"
+                style={{ transform: 'scaleX(' + remaining / runnerWindowMs + ')' }}
+              />
+            </li>
+          );
+        })}
+      </ol>
+      {children}
+    </aside>
+  );
+}
+
 const clock = new Intl.DateTimeFormat('en-GB', {
   hour: '2-digit',
   minute: '2-digit',
@@ -310,7 +372,12 @@ export function PassView(props: Props) {
   }, []);
   const [queues, setQueues] = useState(false);
   const [recent, setRecent] = useState(false);
-  const { layout: mode, compact, change } = usePassPreferences(props.device, Boolean(preview));
+  const {
+    layout: mode,
+    compact,
+    theme,
+    change,
+  } = usePassPreferences(props.device, Boolean(preview));
   const interaction = useRef(Date.now());
   const touch = () => {
     interaction.current = Date.now();
@@ -328,7 +395,8 @@ export function PassView(props: Props) {
   }, [recent]);
   const current = held ?? props;
   const history = recentBills(bills);
-  const fresh = history.filter(({ at }) => now - at < 90000);
+  const calls = runnerCalls(bills, now);
+  const fresh = history.filter(({ at }) => now - at < runnerWindowMs);
   const lane = (queue: PassQueue) => {
     const orders = laneBills(bills, queue, now, (bill) => Boolean(current.recovery?.(bill)));
     if (queue === 'desserts' && !orders.length) {
@@ -357,6 +425,7 @@ export function PassView(props: Props) {
   return (
     <main
       className="pass"
+      data-theme={theme}
       onPointerDown={() => {
         touch();
         hold(props);
@@ -395,6 +464,38 @@ export function PassView(props: Props) {
         </div>
         {!queues ? (
           <>
+            <label className="themeChoice">
+              <svg
+                aria-hidden="true"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+              >
+                <path d="M12 3a9 9 0 1 0 0 18c2.5 0 3-2 2-3.5-1-1.6 0-3.5 2-3.5h2c5 0 3.5-11-6-11Z" />
+                <circle cx="7" cy="12" r="0.8" />
+                <circle cx="10" cy="8" r="0.8" />
+                <circle cx="15" cy="8" r="0.8" />
+              </svg>
+              <select
+                aria-label="Pass theme"
+                value={theme}
+                onChange={(event) => {
+                  const selected = themes.find((name) => name === event.target.value);
+                  if (selected) {
+                    change({ theme: selected });
+                  }
+                }}
+              >
+                {themes.map((name) => (
+                  <option key={name} value={name}>
+                    {name[0].toUpperCase() + name.slice(1)}
+                  </option>
+                ))}
+              </select>
+            </label>
             <div className="layoutChoice" role="group" aria-label="Cheque layout">
               {(['stacks', 'cards'] as const).map((option) => (
                 <button
@@ -436,28 +537,31 @@ export function PassView(props: Props) {
         <QueuePreview work={work} now={now} />
       ) : (
         <>
-          <div className={mode === 'cards' ? 'lanes cardLayout' : 'lanes'}>
-            <div role="region" aria-label="Eat in" className="eatQueues">
-              {lane('starters')}
-              {lane('mains')}
-              {lane('desserts')}
+          <div className="passBoard">
+            <div className={mode === 'cards' ? 'lanes cardLayout' : 'lanes'}>
+              <div role="region" aria-label="Eat in" className="eatQueues">
+                {lane('starters')}
+                {lane('mains')}
+                {lane('desserts')}
+              </div>
+              {lane('takeaway')}
             </div>
-            {lane('takeaway')}
+            <RunnerPanel calls={calls} now={now}>
+              <button
+                aria-label="Recently buzzed"
+                className={calls.length ? 'runnerHistory' : 'recentTab'}
+                aria-haspopup="dialog"
+                aria-expanded={recent}
+                onClick={() => {
+                  touch();
+                  setRecent(true);
+                }}
+              >
+                <Bell />
+                <span>{calls.length ? 'History' : 'Recently buzzed'}</span>
+              </button>
+            </RunnerPanel>
           </div>
-          <button
-            aria-label="Recently buzzed"
-            className={'recentTab' + (fresh.length ? ' fresh' : '')}
-            aria-haspopup="dialog"
-            aria-expanded={recent}
-            onClick={() => {
-              touch();
-              setRecent(true);
-            }}
-          >
-            <Bell />
-            <span>Recently buzzed</span>
-            <b>{fresh.length}</b>
-          </button>
           {recent ? (
             <Overlay drawer close={() => setRecent(false)}>
               <div className="drawerList">

@@ -145,7 +145,8 @@ export function demoBills(now: number, busyService = false) {
     takeaway,
     nextBag,
     laterBag,
-    ready,
+    // A runner was called back for a bag already in hot holding.
+    busyService ? dispatch(ready, 'takeaway', 'repeat', now - 2 * minute) : ready,
     done,
   ];
 
