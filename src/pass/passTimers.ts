@@ -41,7 +41,7 @@ export function timer(bill: PassBill, now: number, limits = defaultThresholds, q
   if (course?.locked && course.key !== 'unmapped') {
     const prior = project(bill).courses.find((part) => !part.stamp && part.key !== course.key);
     if (prior) {
-      return { label: 'Waiting for ' + prior.key, tone: '' };
+      return { label: 'Waiting for ' + prior.key, tone: 'blocked' };
     }
   }
   const oldest = (items: PassBill['items']) =>

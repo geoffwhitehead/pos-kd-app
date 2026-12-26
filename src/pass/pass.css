@@ -16,7 +16,9 @@
     Arial,
     sans-serif;
   font-variant-numeric: tabular-nums;
-  padding: 0 10px 5px;
+  --board-padding: 10px;
+  --recent-space: 46px;
+  padding: 0 var(--board-padding) 5px;
 }
 .pass :is(h1, h2) {
   margin: 0;
@@ -132,13 +134,17 @@
   grid-template-rows: repeat(3, minmax(0, 1fr));
   flex: 1;
   min-height: 0;
-  margin-right: 46px;
+  margin-right: var(--recent-space);
 }
 .pass .eatQueues {
   display: contents;
 }
 @media (min-width: 851px) {
+  .pass .lanes {
+    --drawer-offset: calc(var(--board-padding) + var(--recent-space));
+  }
   .pass .lanes:has(.desserts) {
+    --drawer-offset: calc(var(--board-padding) + var(--recent-space) + var(--slip-width) + 12px);
     grid-template-columns: minmax(0, 1fr) var(--slip-width);
     column-gap: 12px;
   }
@@ -283,10 +289,10 @@
   border: 0;
   border-left: 5px solid var(--accent);
   border-radius: 4px;
-  padding: 5px 8px;
+  padding: 3px 6px;
   min-width: 0;
   font:
-    700 calc(14px * var(--display-scale, 1))/1.2 Arial,
+    700 calc(13px * var(--display-scale, 1))/1.2 Arial,
     sans-serif;
   font-variant-caps: small-caps;
   text-align: left;
@@ -299,12 +305,19 @@
   flex-wrap: wrap;
 }
 .pass .slip strong {
-  font-size: 1.32em;
+  font-size: 1.25em;
   margin-right: auto;
   letter-spacing: -0.02em;
 }
-.pass .slip span + span {
-  margin-top: 2px;
+.pass .itemCount {
+  font:
+    700 12px/1.1 Arial,
+    sans-serif;
+  font-variant-caps: small-caps;
+  white-space: nowrap;
+}
+.pass .slip > span + span {
+  margin-top: 1px;
   color: #46525a;
 }
 .pass .slip i {
@@ -324,24 +337,6 @@
   border-color: #c33218;
   background: #ffe0d4;
 }
-.pass .expandedCheque {
-  margin: auto;
-  overscroll-behavior: contain;
-  border: none;
-  background: transparent;
-  color: var(--ink);
-  padding: 0;
-  max-height: 94dvh;
-  width: min(94vw, max(290px, var(--slip-width)));
-}
-.pass .expandedCheque::backdrop {
-  background: rgb(3 9 13 / 72%);
-}
-.pass .expandedCheque > div > button {
-  width: 100%;
-  margin-bottom: 6px;
-}
-
 .pass .ticket {
   position: relative;
 
@@ -414,6 +409,7 @@
   font-size: 0.96em;
   margin-top: 3px;
 }
+.pass .blocked,
 .pass .slip .late,
 .pass .ticket .late,
 .pass .dish em {
@@ -427,11 +423,24 @@
 .pass .ticket .ready {
   color: #035d43;
 }
-.pass .together {
+.pass .ticket .together,
+.pass .ticket .buzz {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+}
+.pass .ticket .together {
+  padding: 3px 5px;
+  font-size: 14px;
   max-width: 54%;
   color: var(--dark);
   background: #ffffff99;
   border: 1.5px solid var(--action);
+}
+.pass .together svg {
+  width: 17px;
+  flex-shrink: 0;
 }
 .pass .ticket section {
   padding: 5px 7px;
@@ -619,6 +628,7 @@
   color: var(--green);
   border-color: #3b766b;
 }
+.pass .chequeDrawer,
 .pass .recentDrawer {
   margin: 0 0 0 auto;
   height: 100dvh;
@@ -632,10 +642,35 @@
   background: var(--back);
   overscroll-behavior: contain;
 }
+.pass .chequeDrawer {
+  width: min(340px, 94vw);
+  margin-right: var(--drawer-offset, 0px);
+  border-right: 1px solid var(--line);
+  box-shadow: -8px 0 22px #0005;
+}
+.pass .chequeDrawer .ticket {
+  margin: 10px;
+}
+.pass .chequeDrawer::backdrop {
+  background: #02080f47;
+}
 .pass .recentDrawer::backdrop {
   background: #02080f9c;
 }
 @media (prefers-reduced-motion: no-preference) {
+  .pass .chequeDrawer[open] {
+    animation: showCheque 0.18s ease-out;
+  }
+  @keyframes showCheque {
+    from {
+      transform: translateX(100%);
+      clip-path: inset(0 100% 0 0);
+    }
+    to {
+      transform: translateX(0);
+      clip-path: inset(0);
+    }
+  }
   .pass .recentDrawer[open] {
     animation: showCalls 0.18s ease-out;
   }

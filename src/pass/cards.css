@@ -54,7 +54,7 @@
   outline-offset: -3px;
 }
 .pass .cardEdge {
-  --head-height: 56px;
+  --head-height: 46px;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -63,12 +63,12 @@
   min-width: 0;
   max-width: var(--slip-width);
   position: relative;
-  margin-top: 10px;
+  margin-top: 6px;
   padding: 0;
-  max-height: calc(100% - 10px);
+  max-height: calc(100% - 6px);
   text-align: left;
   font:
-    700 14px/1.1 Arial,
+    700 13px/1.1 Arial,
     sans-serif;
   font-variant-caps: small-caps;
   color: var(--dark);
@@ -113,17 +113,28 @@
 .pass .cardBody {
   display: flex;
   flex-direction: column;
-  padding-inline: 8px;
-  gap: 4px;
+  padding-inline: 5px;
+  gap: 2px;
   overflow-wrap: anywhere;
 }
 .pass .cardHead {
-  flex: 0 0 var(--head-height);
+  flex: none;
+  min-height: var(--head-height);
   justify-content: center;
-  padding-top: 4px;
+  background: var(--wash);
+  border-top: 4px solid var(--accent);
+  border-radius: 5px 5px 0 0;
+  padding-block: 2px;
+}
+.pass .cardTitle {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 1px 4px;
 }
 .pass .cardHead strong {
-  font-size: 23px;
+  font-size: 18px;
   letter-spacing: -0.03em;
 }
 .pass .cardHead .soon {
@@ -134,46 +145,36 @@
 }
 .pass .cardBody {
   overflow: hidden;
-  padding-bottom: 10px;
-  padding-top: 8px;
+  padding-bottom: 8px;
+  padding-top: 4px;
   border-top: 1px dashed #908f83;
   min-height: 0;
-  font-size: 14px;
+  font-size: 13px;
   color: #475361;
 }
 .pass .cardBody > b {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: normal;
-  line-height: 18px;
-}
-.pass .cardSummary {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 3px 8px;
-}
-.pass .cardSummary strong {
-  color: var(--dark);
-  font-size: 15px;
+  line-height: 15px;
 }
 .pass .cardDishes {
-  margin-top: 2px;
-  padding-top: 6px;
+  margin-top: 1px;
+  padding-top: 3px;
   border-top: 1px dashed #aaa99f;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  gap: 4px;
+  gap: 2px;
   font:
-    600 14px/1.12 'Liberation Mono',
+    600 13px/1.12 'Liberation Mono',
     monospace;
   font-variant-caps: small-caps;
   overflow: hidden;
 }
 .pass .cardDishes > * {
   flex-shrink: 0;
-  line-height: 16px;
+  line-height: 15px;
 }
 .pass .cardDishes span {
   overflow-wrap: anywhere;
@@ -202,20 +203,28 @@
   font-style: normal;
   border-radius: 3px;
 }
-@container (max-width: 100px) {
-  .pass .cardHead,
-  .pass .cardBody {
-    padding-inline: 5px;
-  }
+@container (max-width: 118px) {
   .pass .cardHead strong > span {
     display: none;
   }
-  .pass .cardBody,
-  .pass .cardHead b {
-    font-size: 13px;
+}
+@container (max-width: 94px) {
+  .pass .cardHead,
+  .pass .cardBody {
+    padding-inline: 3px;
+    font-size: 12px;
   }
-  .pass .cardSummary strong {
-    font-size: 14px;
+  .pass .cardHead strong {
+    font-size: 16px;
+  }
+  .pass .itemCount {
+    font-size: 11px;
+  }
+  .pass .cardBody > b {
+    line-height: 1.1;
+  }
+  .pass .cardDishes {
+    font-size: 12px;
   }
 }
 @media (max-width: 680px) {
@@ -232,32 +241,5 @@
 
   .pass .cardLayout .laneLabel > span {
     font-size: 12px;
-  }
-}
-
-@container (max-width: 94px) {
-  .pass .cardBody > b {
-    line-height: 1.05;
-  }
-  .pass .cardDishes {
-    font-size: 12px;
-  }
-}
-@media (max-height: 850px) {
-  .pass .cardBody {
-    padding-top: 4px;
-    gap: 2px;
-  }
-  .pass .cardDishes {
-    padding-top: 3px;
-    gap: 2px;
-  }
-  .pass .cardEdge {
-    --head-height: 50px;
-    margin-top: 6px;
-    max-height: calc(100% - 6px);
-  }
-  .pass .cardHead strong {
-    font-size: 20px;
   }
 }

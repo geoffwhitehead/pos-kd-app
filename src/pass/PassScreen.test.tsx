@@ -62,7 +62,7 @@ it('shows failed USB calls for manual recovery and keeps a confirmed write over 
     },
   });
   const { rerender } = render(view());
-  fireEvent.click(await screen.findByText('Made & buzz'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Ready · takeaway' }));
   expect(await screen.findByText('Record manual call')).toBeVisible();
   expect(postDispatch).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText('Record manual call'));
@@ -85,7 +85,7 @@ it('connects only by gesture, never automatically replays uncertain radio and cl
   expect(requestPort).not.toHaveBeenCalled();
   fireEvent.click(connect);
   await screen.findByText('Pager connected');
-  fireEvent.click(screen.getByText('Made & buzz'));
+  fireEvent.click(screen.getByRole('button', { name: 'Ready · takeaway' }));
   await screen.findByText(/Check pager/);
   rerender(view({ ...data }));
   expect(pager.callGroup).toHaveBeenCalledTimes(1);
@@ -102,5 +102,5 @@ it('separates added portions from those already packed on the same line', () => 
   );
   expect(screen.getByText('1×').parentElement).not.toHaveClass('covered');
   expect(screen.getByText('2×').parentElement).toHaveClass('covered');
-  expect(screen.getByText('Made & buzz')).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Ready · takeaway' })).toBeEnabled();
 });

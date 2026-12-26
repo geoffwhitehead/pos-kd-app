@@ -16,7 +16,7 @@ it('mounts the Pass demo without a session, live API, or serial access', async (
     await screen.findByRole('heading', { name: 'Pass' }, { timeout: 3500 });
     fireEvent.click(
       within(screen.getByRole('article', { name: 'Takeaway 104' })).getByRole('button', {
-        name: 'Made & buzz',
+        name: 'Ready · takeaway',
       })
     );
     await screen.findByText('1 signal');

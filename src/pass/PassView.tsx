@@ -3,7 +3,7 @@ import { courseView, names, type PassQueue, type PassBill, type Target } from '.
 import { Settings } from '../foh/displaySettings';
 import { activity, laneBills, recentBills, layout } from './passLayout';
 import { age, timer } from './passTimers';
-import { Bell, PassCard } from './PassCard';
+import { Bell, PassCard, itemLabel } from './PassCard';
 import { workload } from './workload';
 import { QueuePreview } from './QueuePreview';
 import { CardRow } from './CardRow';
@@ -55,15 +55,16 @@ function StackedCheque({
     >
       <span>
         <strong>{title}</strong>
-        <b className={tone}>{detail}</b>
+        <span className="itemCount">{remaining ? itemLabel(remaining) : '✓ Done'}</span>
       </span>
       <span>
         {needsHelp ? (
           <em>Check pager</em>
         ) : (
           <>
-            {takeaway ? bill.partyName || 'Collection' : next ? names[next.key] : 'Complete'}
-            {remaining ? ' · ' + remaining + ' left' : ' ✓'}
+            {takeaway ? bill.partyName || 'Collection' : null}
+            {next?.key === 'unmapped' ? <em>Check category</em> : null}
+            <b className={tone}>{detail}</b>
             {note ? <em>Note</em> : null}
           </>
         )}
@@ -91,7 +92,7 @@ function Overlay({
   return (
     <dialog
       ref={dialog}
-      className={drawer ? 'recentDrawer' : 'expandedCheque'}
+      className={drawer ? 'recentDrawer' : 'chequeDrawer'}
       aria-label={drawer ? 'Recently buzzed' : 'Cheque details'}
       onCancel={close}
       onClick={(event) => {
@@ -101,14 +102,12 @@ function Overlay({
       }}
     >
       <div>
-        {drawer ? (
-          <div className="drawerHead">
-            <h2>Recently buzzed</h2>
-            <button onClick={close}>Close ×</button>
-          </div>
-        ) : (
-          <button onClick={close}>Close cheque ×</button>
-        )}
+        <div className="drawerHead">
+          <h2>{drawer ? 'Recently buzzed' : 'Full cheque'}</h2>
+          <button aria-label={drawer ? undefined : 'Close cheque ×'} onClick={close}>
+            Close ×
+          </button>
+        </div>
         {children}
       </div>
     </dialog>

@@ -2,6 +2,7 @@ import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'r
 import { Settings } from '../foh/displaySettings';
 import { courseView, type PassBill, type PassQueue } from './dispatch';
 import { age, timer } from './passTimers';
+import { itemLabel } from './PassCard';
 import { activity } from './passLayout';
 
 type Props = {
@@ -35,14 +36,19 @@ function Edge({
   return (
     <>
       <span className="cardHead">
-        <strong>
-          {takeaway ? '#' : <span>Table </span>}
-          {bill.displayRef}
-        </strong>
-        <b className={tone}>{time}</b>
+        <span className="cardTitle">
+          <strong>
+            {takeaway ? '#' : <span>Table </span>}
+            {bill.displayRef}
+          </strong>
+          <span className="itemCount" id={'card-count-' + queue + '-' + bill.billId}>
+            {remaining ? itemLabel(remaining) : '✓ Done'}
+          </span>
+        </span>
+        <b className={tone === 'blocked' ? undefined : tone}>{time}</b>
       </span>
       <span className="cardBody" id={'card-info-' + queue + '-' + bill.billId}>
-        <b>
+        <b className={tone === 'blocked' ? tone : undefined}>
           {takeaway
             ? bill.partyName || 'Collection'
             : completedAt != null
@@ -55,10 +61,7 @@ function Edge({
           <em>Check pager</em>
         ) : (
           <>
-            <span className="cardSummary">
-              {next?.key === 'unmapped' ? <strong>Check category</strong> : null}
-              <span>{remaining ? remaining + ' left' : '✓ Done'}</span>
-            </span>
+            {next?.key === 'unmapped' ? <em>Check category</em> : null}
             {notes ? <em>Note</em> : null}
             <span className="cardDishes">
               {lines.map((item) => (
@@ -137,7 +140,9 @@ export function CardRow({ bills, now, compact, renderCard, recovery, queue }: Pr
             className={'cardEdge ' + (position < index ? 'beforeCard' : 'afterCard')}
             style={{ zIndex: bills.length - depth }}
             aria-label={'Bring ' + title + ' to front'}
-            aria-describedby={'card-info-' + queue + '-' + bill.billId}
+            aria-describedby={
+              'card-count-' + queue + '-' + bill.billId + ' card-info-' + queue + '-' + bill.billId
+            }
             onClick={(event) => {
               keyboard.current = event.detail === 0;
               select(bill.billId);

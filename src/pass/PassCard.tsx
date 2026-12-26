@@ -11,6 +11,10 @@ import {
 } from './dispatch';
 import { age, timer } from './passTimers';
 
+export function itemLabel(count: number) {
+  return count + (count === 1 ? ' item' : ' items');
+}
+
 export function Bell() {
   return (
     <svg
@@ -111,6 +115,8 @@ export function PassCard({
   repeatOnly,
 }: Props) {
   const { takeaway, courses, completedAt, canSendAll } = courseView(bill, queue);
+  // Single-course tickets already show the blocking course in their header.
+  const waitingFor = queue ? undefined : courses.find((course) => !course.stamp)?.key;
   const count = quantity(courses.flatMap((course) => course.items));
   const { label, tone } = timer(bill, now, useContext(Settings), queue);
   const ref = (takeaway ? 'Takeaway ' : 'Table ') + bill.displayRef;
@@ -147,13 +153,14 @@ export function PassCard({
           )}
           {canSendAll && !repeatOnly ? (
             <button disabled={disabled} className="together" onClick={() => onCall('all', false)}>
-              {unknown ? 'Buzz all including unmapped' : 'Buzz all'}
+              <Bell />
+              <span>{unknown ? 'All ready including unmapped' : 'All ready'}</span>
             </button>
           ) : (
             <b>
               {takeaway && bill.collectionAt
                 ? 'Due ' + formatShortTime(bill.collectionAt)
-                : count + (count === 1 ? ' dish' : ' dishes')}
+                : itemLabel(count)}
             </b>
           )}
         </div>
@@ -171,6 +178,7 @@ export function PassCard({
       {recovery}
       {courses.map(({ items, outstanding, stamp, key, locked }) => {
         const sent = !outstanding.length;
+        const blocked = !sent && locked && key !== 'unmapped';
         const title = names[key];
         const hot = stamp && now - stamp.last < 90000;
         return (
@@ -179,13 +187,13 @@ export function PassCard({
               <span>
                 {takeaway ? 'Items' : title} · {quantity(items)}
               </span>
-              <span>
-                {sent && stamp
-                  ? 'Called ' + age(stamp.last, now) + ' ago'
-                  : stamp
-                    ? 'Added'
-                    : locked && key !== 'unmapped'
-                      ? 'Waiting'
+              <span className={blocked ? 'blocked' : undefined}>
+                {blocked && waitingFor
+                  ? 'Waiting for ' + waitingFor
+                  : sent && stamp
+                    ? 'Called ' + age(stamp.last, now) + ' ago'
+                    : stamp
+                      ? 'Added'
                       : ''}
               </span>
             </div>
@@ -217,15 +225,18 @@ export function PassCard({
                   <span className="late">Check print category</span>
                 ) : (
                   <button
+                    aria-label={sent ? undefined : 'Ready · ' + title.toLowerCase()}
                     disabled={disabled || sent || locked}
                     className={sent ? 'sent' : 'buzz'}
                     onClick={() => onCall(key, false)}
                   >
-                    {sent
-                      ? '✓ ' + (takeaway ? 'Made' : 'Sent')
-                      : takeaway
-                        ? 'Made & buzz'
-                        : 'Buzz ' + title.toLowerCase()}
+                    {sent ? (
+                      '✓ ' + (takeaway ? 'Made' : 'Sent')
+                    ) : (
+                      <>
+                        <Bell /> Ready
+                      </>
+                    )}
                   </button>
                 )}
                 {sent ? (

@@ -31,11 +31,14 @@ it('selects one cheque per crowded row without alerting or exposing any covered 
   const takeaway = within(screen.getByRole('region', { name: 'Takeaway' }));
   expect(dine.getAllByRole('article')).toHaveLength(1);
   expect(takeaway.getAllByRole('article')).toHaveLength(1);
-  expect(takeaway.getAllByText('Made & buzz')).toHaveLength(1);
+  expect(takeaway.getAllByRole('button', { name: 'Ready · takeaway' })).toHaveLength(1);
+  const folded = dine.getByRole('button', { name: 'Bring Table 21 to front' });
+  expect(within(folded).getByText('2 items').closest('.cardHead')).toHaveTextContent('Table 21');
+  expect(within(folded).getByText('Waiting for starters')).toHaveClass('blocked');
   tap('Bring Table 21 to front');
   tap('Bring Takeaway 104 to front');
   expect(dine.getByText('Panang curry')).toBeVisible();
-  expect(dine.getByRole('button', { name: 'Buzz mains' })).toBeDisabled();
+  expect(dine.getByRole('button', { name: 'Ready · mains' })).toBeDisabled();
   expect(takeaway.getByText('Peanut allergy')).toBeVisible();
   expect(screen.getByText('0 signals')).toBeVisible();
   await act(async () => {
