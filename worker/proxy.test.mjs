@@ -139,3 +139,52 @@ it('only forwards the fixed new-order estimate and read-only reviews', async () 
   expect((await proxyApi(request('/api/kd/reviews'),env,upstream)).status).toBe(200);
   expect((await proxyApi(request('/api/kd/reviews',{method:'POST'}),env,upstream)).status).toBe(404);
 });
+
+it('forwards only scoped Pass commands and preserves conflicts without forwarding cookies', async () => {
+  const path = '/api/kd/dispatch';
+  const send = {
+    action: 'send',
+    target: 'takeaway',
+    requestId: 'first',
+    billId: '42',
+    displayRef: '104',
+    occurredAt: '2026-12-26T13:00:00Z',
+    billItemIds: ['a'],
+  };
+  const upstream = vi.fn(async () =>
+    Response.json({ ok: false, code: 'stale_bill' }, { status: 409 })
+  );
+  const post = (command) =>
+    proxyApi(
+      request(path, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer test', Cookie: 'name=x' },
+        body: JSON.stringify(command),
+      }),
+      env,
+      upstream
+    );
+  const response = await post(send);
+  expect(response.status).toBe(409);
+  const [[url, options]] = upstream.mock.calls;
+  expect(url.pathname).toBe(path);
+  expect(options.headers.get('Authorization')).toBe('Bearer test');
+  expect(options.headers.has('Cookie')).toBe(false);
+  expect(JSON.parse(options.body)).toEqual(send);
+  const repeat = { ...send, action: 'repeat', billItemIds: undefined, requestId: 'again' };
+  expect((await post(repeat)).status).toBe(409);
+  expect((await post({ ...repeat, action: 'undo', undoOf: 'first' })).status).toBe(409);
+  for (const bad of [
+    null,
+    { ...send, organizationId: 'wrong' },
+    { ...send, name: 'guest' },
+    { ...send, billItemIds: [] },
+    { ...send, action: 'repeat' },
+    { ...repeat, target: 'all' },
+    { ...repeat, action: 'undo' },
+  ]) {
+    expect((await post(bad)).status).toBe(400);
+  }
+  expect((await proxyApi(request(path), env, upstream)).status).toBe(404);
+  expect(upstream).toHaveBeenCalledTimes(3);
+});

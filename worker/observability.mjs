@@ -39,6 +39,9 @@ const apiGroups = new Set([
 ]);
 export function operationFor(request) {
   const path = new URL(request.url).pathname;
+  if (path === "/api/kd/dispatch") {
+    return "api.kd.dispatch";
+  }
   const booking = path.match(
     /^\/v1\/(staff\/)?restaurants\/[a-z0-9-]{1,80}\/([a-z-]+)(?:\/|$)/,
   );

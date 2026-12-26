@@ -1,3 +1,4 @@
+import { validDispatch } from "./dispatch.mjs";
 import { observeHttp, operationFor, writeObservation } from "./observability.mjs";
 const routes = new Set([
   "GET /api/kd/board/diary",
@@ -5,6 +6,7 @@ const routes = new Set([
   "GET /api/table-plans",
   "GET /api/kd/reviews",
   "POST /api/kd/screen",
+  "POST /api/kd/dispatch",
   "POST /api/kd/collection-recommendation",
   "POST /api/security/pair",
   "PUT /api/auth/refresh-tokens",
@@ -82,6 +84,14 @@ export async function proxyApi(request, env, upstreamFetch = fetch, requestId = 
       billId: "foh-display-estimate",
       order: { starters: 2, mains: 2, other: 0 },
     });
+    headers.set("Content-Type", "application/json");
+  }
+  if (url.pathname === "/api/kd/dispatch") {
+    const command = await request.json().catch(() => null);
+    if (!validDispatch(command)) {
+      return failure(400, "Invalid dispatch.");
+    }
+    body = JSON.stringify(command);
     headers.set("Content-Type", "application/json");
   }
   if (url.pathname === "/api/kd/screen") {

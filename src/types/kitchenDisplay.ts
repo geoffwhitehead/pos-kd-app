@@ -87,7 +87,24 @@ export type LiveTableOverlay = {
   bookingKey?: string | null;
 };
 
+export type DispatchGroup = "starters" | "mains" | "desserts" | "unmapped" | "takeaway";
+export type DispatchProgress = {
+  revision: number;
+  tracked: boolean;
+  covered: Record<string, number>;
+  remainingById: Record<string, number>;
+  remaining: number;
+  completedAt: number | null;
+  stamps: Partial<Record<DispatchGroup, {
+    first: number;
+    completed: number;
+    last: number;
+    count: number;
+  }>>;
+};
+
 export type ActiveOrderCard = {
+  dispatch?: DispatchProgress;
   displayRef: string;
   serviceType: "dine_in" | "takeaway" | "unassigned";
   billId: string;

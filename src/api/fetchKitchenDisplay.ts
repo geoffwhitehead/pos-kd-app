@@ -11,6 +11,8 @@ import type {
   ActiveOrderCard,
   BookingSegment,
   DisplayWarning,
+  DispatchGroup,
+  DispatchProgress,
   KitchenDisplayResponse,
   KitchenItem,
   LiveTableStatus,
@@ -62,6 +64,7 @@ type ApiBoardRow = {
 };
 
 type ApiKitchenItem = {
+  course?: DispatchGroup | null;
   id: string;
   name: string;
   quantity: number;
@@ -85,6 +88,7 @@ type ApiKitchenItem = {
 };
 
 type ApiOrder = {
+  dispatch?: DispatchProgress;
   billId: string;
   billRef: string;
   displayRef: string;
@@ -157,7 +161,7 @@ function toKitchenItems(items: ApiKitchenItem[]): KitchenItem[] {
     printCategoryId: item.printCategory?.id,
     printCategoryLabel: item.printCategory?.shortName || item.groupLabel,
     printCategoryOrder: item.printCategory?.displayOrder,
-    course: null,
+    course: item.course ?? null,
     addedAt: item.addedAt,
     modifiers: item.modifiers,
     printMessage: item.printMessage,
@@ -282,6 +286,7 @@ function drinkTimes(items: ApiKitchenItem[]) {
 function toActiveOrderCard(
   order: ApiOrder,
   frontOfHouse: boolean,
+  pass: boolean,
 ): ActiveOrderCard {
   const kitchenItems = filterKitchenItems(order.items);
   const foodOrderedAt = getFirstKitchenItemTime(toKitchenItems(kitchenItems));
@@ -298,11 +303,12 @@ function toActiveOrderCard(
     serviceType: order.serviceType,
     billId: order.billId,
     billRef: order.billRef,
+    ...(order.dispatch ? { dispatch: order.dispatch } : {}),
     delayed: order.delayed,
     bookingName: null,
     bookingKey: order.bookingKey,
     partyName:
-      frontOfHouse && order.serviceType === "takeaway"
+      (frontOfHouse || pass) && order.serviceType === "takeaway"
         ? (order.takeawayName ?? null)
         : null,
     ...(frontOfHouse
@@ -321,6 +327,10 @@ function toActiveOrderCard(
           barOnly:
             order.items.length > 0 &&
             order.items.every((item) => item.printerGroup?.name === "Bar"),
+        }
+      : {}),
+    ...(frontOfHouse || pass
+      ? {
           collectionAt:
             order.collectionAt &&
             Number.isFinite(Date.parse(order.collectionAt))
@@ -343,6 +353,7 @@ export function normalizeKitchenDisplayResponse(
   payload: ApiKitchenDisplayResponse,
   frontOfHouse: boolean,
   timestamp = Date.now(),
+  pass = false,
 ): KitchenDisplayResponse {
   if (payload.source !== "diary") {
     throw new Error("Expected bookings-api kitchen board");
@@ -402,7 +413,7 @@ export function normalizeKitchenDisplayResponse(
           : { ...order, items: filterKitchenItems(order.items) },
       )
       .filter((order) => order.items.length > 0)
-      .map((order) => toActiveOrderCard(order, frontOfHouse));
+      .map((order) => toActiveOrderCard(order, frontOfHouse, pass));
   }
 
   const tables: ServiceBoardRow[] = [...bookingRowsByTable.entries()].map(
@@ -476,6 +487,7 @@ export function normalizeKitchenDisplayResponse(
 export async function fetchKitchenDisplay(
   session: AuthSession,
   frontOfHouse = false,
+  pass = false,
 ): Promise<AuthenticatedBoardResponse> {
   const requestBoard = (tokens: AuthSession) =>
     fetch(
@@ -518,6 +530,8 @@ export async function fetchKitchenDisplay(
     data: normalizeKitchenDisplayResponse(
       (await response.json()) as ApiKitchenDisplayResponse,
       frontOfHouse,
+      Date.now(),
+      pass,
     ),
     nextSession:
       nextAccessToken != null && nextRefreshToken != null

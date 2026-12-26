@@ -1,4 +1,4 @@
-import type { ActiveOrderCard, KitchenItem } from '../types/kitchenDisplay';
+import type { ActiveOrderCard, DispatchProgress, KitchenItem } from '../types/kitchenDisplay';
 
 export const names = {
   starters: 'Starters',
@@ -11,13 +11,14 @@ export const names = {
 export type Target = keyof typeof names;
 type Course = Exclude<Target, 'all'>;
 type Call = { at: number; target: Target; quantity: number };
-type Stamp = { first: number; completed: number; last: number; count: number };
+
 export type PassBill = Pick<
   ActiveOrderCard,
   'billId' | 'displayRef' | 'serviceType' | 'partyName' | 'collectionAt' | 'items' | 'tableCalls'
 > & {
   covered: Record<string, number>;
-  stamps: Partial<Record<Course, Stamp>>;
+  stamps: DispatchProgress['stamps'];
+  remainingById?: DispatchProgress['remainingById'];
   calls: Call[];
 };
 export const alertWindow = 5000;
@@ -46,7 +47,14 @@ export function project(bill: PassBill) {
     if (!stamp) {
       waiting = true;
     }
-    const outstanding = items.filter((item) => bill.covered[item.billItemId] == null);
+    const outstanding = items.flatMap((item) => {
+      const id = item.billItemId;
+      if (bill.covered[id] != null) {
+        return [];
+      }
+      const left = bill.remainingById?.[id];
+      return left != null && left > 0 && left < item.quantity ? [{ ...item, quantity: left }] : [item];
+    });
     return [{ key, items, stamp, locked, outstanding }];
   });
   const pending = courses.filter((course) => course.outstanding.length > 0);
@@ -81,7 +89,7 @@ export function activeCalls(bills: PassBill[], now: number) {
     .sort((left, right) => right.at - left.at);
 }
 
-// The demo applies the same visible-item rule that the server will validate on writes.
+// Use the same visible-item rule for the demo and optimistic Pass updates.
 export function dispatch(
   bill: PassBill,
   target: Target,

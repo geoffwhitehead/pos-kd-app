@@ -80,3 +80,11 @@ it('uses the first relevant mains call, not later calls or order age', () => {
   }));
   expect(timer({ ...mains, tableCalls }, now).label).toBe('Called 12m');
 });
+
+it('counts only the remaining quantity when the till increases a line already sent', () => {
+  const line = { ...table.items[0], quantity: 3 };
+  const bill = { ...table, items: [line], remainingById: { [line.billItemId]: 1 } };
+  expect(project(bill).remaining).toBe(1);
+  expect(project(bill).courses[0].items[0].quantity).toBe(3);
+  expect(project(sent(bill, 'starters')).remaining).toBe(0);
+});

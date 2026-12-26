@@ -12,6 +12,7 @@ type BoardUpdate =
 
 type Options = {
   frontOfHouse?: boolean;
+  pass?: boolean;
   settings?: typeof defaults;
   onSessionRefresh?: (session: AuthSession) => void;
   onAuthFailure?: () => void;
@@ -23,7 +24,8 @@ export function useKitchenDisplayPolling(
 ) {
   const { start, end } = options.settings ?? defaults;
   const hasSession = session != null;
-  const frontOfHouse = options.frontOfHouse === true;
+  const pass = options.pass === true;
+  const frontOfHouse = !pass && options.frontOfHouse === true;
   const pairing = session?.refreshToken.match(/^pos2\.([^.]+)\./)?.[1];
   const [data, setData] = useState<KitchenDisplayResponse | null>(null);
   const [isLoading, setIsLoading] = useState(hasSession);
@@ -119,6 +121,7 @@ export function useKitchenDisplayPolling(
         const response = await fetchKitchenDisplay(
           currentSession,
           frontOfHouse,
+          pass,
         );
 
         if (cancelled) {
@@ -197,7 +200,7 @@ export function useKitchenDisplayPolling(
       window.removeEventListener("pageshow", recover);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [hasSession, frontOfHouse, pairing, start, end]);
+  }, [hasSession, frontOfHouse, pass, pairing, start, end]);
 
   return { data, isLoading, error, lastSuccessfulFetchAt };
 }
