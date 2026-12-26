@@ -16,6 +16,7 @@ export type PassBill = Pick<
   ActiveOrderCard,
   'billId' | 'displayRef' | 'serviceType' | 'partyName' | 'collectionAt' | 'items' | 'tableCalls'
 > & {
+  createdAt?: string;
   covered: Record<string, number>;
   stamps: DispatchProgress['stamps'];
   remainingById?: DispatchProgress['remainingById'];

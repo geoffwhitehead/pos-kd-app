@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useLayoutEffect, useEffect, useRef, useState, type ReactNode } from 'react';
 import { activeCalls, inPass, names, project, type PassBill, type Target } from './dispatch';
-import { age } from './passTimers';
+import { Settings } from '../foh/displaySettings';
+import { activity, arrangeLane, layout } from './passLayout';
+import { age, timer } from './passTimers';
 import { Bell, PassCard } from './PassCard';
 import { workload } from './workload';
 import { QueuePreview } from './QueuePreview';
@@ -18,6 +20,81 @@ type Props = {
   buzz: (bill: PassBill, target: Target, repeat: boolean) => void;
 };
 
+function StackedCheque({
+  bill,
+  now,
+  open,
+  needsHelp,
+}: {
+  bill: PassBill;
+  now: number;
+  open: () => void;
+  needsHelp: boolean;
+}) {
+  const { takeaway, courses, remaining, completedAt } = project(bill);
+  const { label, tone } = timer(bill, now, useContext(Settings));
+  const event = activity(bill, now);
+  const next = courses.find((course) => course.outstanding.length);
+  const title = (takeaway ? '#' : 'Table ') + bill.displayRef;
+  const detail = takeaway || completedAt != null ? label : event.label + ' ' + age(event.at, now);
+  const note = bill.items.some((item) => item.printMessage);
+  return (
+    <button
+      className={'slip' + (needsHelp ? ' needsHelp' : '')}
+      onClick={open}
+      aria-haspopup="dialog"
+    >
+      <span>
+        <strong>{title}</strong>
+        <b className={tone}>{detail}</b>
+      </span>
+      <span>
+        {needsHelp ? (
+          <em>Check pager</em>
+        ) : (
+          <>
+            {takeaway ? bill.partyName || 'Collection' : next ? names[next.key] : 'Complete'}
+            {remaining ? ' · ' + remaining + ' left' : ' ✓'}
+            {note ? <em>Note</em> : null}
+          </>
+        )}
+        <i aria-hidden="true">›</i>
+      </span>
+    </button>
+  );
+}
+
+function ExpandedCheque({ children, close }: { children: ReactNode; close: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const node = dialog.current!;
+    node.showModal();
+    return () => node.close();
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      className="expandedCheque"
+      aria-label="Cheque details"
+      onCancel={close}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          close();
+        }
+      }}
+    >
+      <div>
+        <button onClick={close}>Close cheque ×</button>
+        {children}
+      </div>
+    </dialog>
+  );
+}
+
+function callCount(bill: PassBill) {
+  return Object.values(bill.stamps).reduce((sum, stamp) => sum + (stamp?.count ?? 0), 0);
+}
+
 function Lane({
   bills,
   takeaway,
@@ -30,34 +107,49 @@ function Lane({
 }: Omit<Props, 'top'> & { takeaway: boolean; compact: boolean }) {
   const title = takeaway ? 'Takeaway' : 'Eat in';
   const rail = useRef<HTMLDivElement>(null);
-  const [edges, setEdges] = useState({ left: false, right: false });
-  useEffect(() => {
-    const node = rail.current;
-    if (!node) {
-      return;
-    }
-    const measure = () =>
-      setEdges({
-        left: node.scrollLeft > 1,
-        right: node.scrollLeft + node.clientWidth < node.scrollWidth - 1,
-      });
-    measure();
-    const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
-    resize?.observe(node);
-    node.addEventListener('scroll', measure);
-    return () => {
-      resize?.disconnect();
-      node.removeEventListener('scroll', measure);
+  const measure = useRef<HTMLDivElement>(null);
+  const [columns, setColumns] = useState(0);
+  const [selected, select] = useState<{ id: string; calls: number }>();
+  useLayoutEffect(() => {
+    const node = rail.current!;
+    const ruler = measure.current!;
+    const resize = () => {
+      const gap = parseFloat(getComputedStyle(node).columnGap) || 0;
+      const width = ruler.getBoundingClientRect().width;
+      if (width > 0) {
+        setColumns(Math.max(1, Math.floor((node.clientWidth + gap) / (width + gap))));
+      }
     };
-  }, [bills.length]);
-  function page(direction: number) {
-    const node = rail.current;
-    if (node) {
-      node.scrollBy({
-        left: direction * Math.max(220, node.clientWidth - 120),
-        behavior: 'smooth',
-      });
+    resize();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(resize) : null;
+    observer?.observe(node);
+    observer?.observe(ruler);
+    return () => observer?.disconnect();
+  }, []);
+  const { full, stacks } = layout(bills.length, columns, takeaway ? 4 : 8);
+  const overflow = bills.slice(full);
+  const expanded =
+    selected &&
+    overflow.find((bill) => bill.billId === selected.id && callCount(bill) === selected.calls);
+  useEffect(() => {
+    if (selected && !expanded) {
+      select(undefined);
     }
+  }, [selected, expanded]);
+  function card(bill: PassBill, showAll = false) {
+    const prompt = recovery?.(bill);
+    return (
+      <PassCard
+        key={bill.billId}
+        bill={bill}
+        now={now}
+        compact={showAll ? false : compact}
+        ringing={until > now}
+        disabled={disabled || Boolean(prompt)}
+        recovery={prompt}
+        onCall={(target, repeat) => buzz(bill, target, repeat)}
+      />
+    );
   }
   return (
     <div className={'lane ' + (takeaway ? 'takeout' : 'dine')} role="region" aria-label={title}>
@@ -83,42 +175,33 @@ function Lane({
         <h2>{title}</h2>
         <b>{bills.length}</b>
         <i />
-        {edges.left || edges.right ? (
-          <>
-            <button
-              aria-label={'Previous ' + title + ' cheques'}
-              disabled={!edges.left}
-              onClick={() => page(-1)}
-            >
-              ←
-            </button>
-            <button
-              aria-label={'Next ' + title + ' cheques'}
-              disabled={!edges.right}
-              onClick={() => page(1)}
-            >
-              →
-            </button>
-          </>
-        ) : null}
+        {overflow.length ? <span>{overflow.length} stacked · Tap to open</span> : null}
       </div>
       <div ref={rail} className="tickets">
-        {bills.map((bill) => {
-          const prompt = recovery?.(bill);
-          return (
-            <PassCard
-              key={bill.billId}
-              bill={bill}
-              now={now}
-              compact={compact}
-              ringing={until > now}
-              disabled={disabled || Boolean(prompt)}
-              recovery={prompt}
-              onCall={(target, repeat) => buzz(bill, target, repeat)}
-            />
-          );
-        })}
+        <div ref={measure} className="ticketMeasure" aria-hidden="true" />
+        {bills.slice(0, full).map((bill) => card(bill))}
+        {Array.from({ length: stacks }, (_, index) => (
+          <div className="slipStack" key={index}>
+            {overflow
+              .slice(
+                Math.ceil((index * overflow.length) / stacks),
+                Math.ceil(((index + 1) * overflow.length) / stacks)
+              )
+              .map((bill) => (
+                <StackedCheque
+                  key={bill.billId}
+                  bill={bill}
+                  now={now}
+                  needsHelp={Boolean(recovery?.(bill))}
+                  open={() => select({ id: bill.billId, calls: callCount(bill) })}
+                />
+              ))}
+          </div>
+        ))}
       </div>
+      {expanded ? (
+        <ExpandedCheque close={() => select(undefined)}>{card(expanded, true)}</ExpandedCheque>
+      ) : null}
     </div>
   );
 }
@@ -214,7 +297,11 @@ export function PassView(props: Props) {
           ))}
         </div>
         {!queues ? (
-          <button aria-pressed={compact} onClick={() => setCompact(!compact)}>
+          <button
+            className="compactToggle"
+            aria-pressed={compact}
+            onClick={() => setCompact(!compact)}
+          >
             {compact ? 'Full contents' : 'Compact'}
           </button>
         ) : null}
@@ -254,17 +341,16 @@ export function PassView(props: Props) {
         <div className="lanes">
           {[false, true].map((takeaway) => {
             const lane = visible.filter((b) => (b.serviceType === 'takeaway') === takeaway);
-            if (takeaway && !recent) {
-              const due = (bill: PassBill) =>
-                bill.collectionAt ? Date.parse(bill.collectionAt) : Infinity;
-              lane.sort((a, b) => due(a) - due(b));
-            }
             return lane.length ? (
               <Lane
                 {...(held ?? props)}
-                key={String(takeaway)}
+                key={String(takeaway) + String(recent)}
                 takeaway={takeaway}
-                bills={lane}
+                bills={
+                  recent
+                    ? lane
+                    : arrangeLane(lane, now, (bill) => Boolean((held ?? props).recovery?.(bill)))
+                }
                 compact={compact}
               />
             ) : null;

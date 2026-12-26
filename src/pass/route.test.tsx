@@ -10,7 +10,7 @@ it('mounts the Pass demo without a session, live API, or serial access', async (
   try {
     vi.stubGlobal('fetch', fetch);
     Object.defineProperty(navigator, 'serial', { value: serial, configurable: true });
-    history.replaceState(null, '', '/pass/demo');
+    history.replaceState(null, '', '/pass/demo?service=quiet');
     render(<App />);
     fireEvent.click(
       within(await screen.findByRole('article', { name: 'Takeaway 104' })).getByRole('button', {

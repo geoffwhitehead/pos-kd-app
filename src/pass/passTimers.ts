@@ -12,6 +12,14 @@ export function age(from: number, now: number) {
       : Math.floor(ms / minute) + 'm';
 }
 
+export function firstMainsCall(bill: PassBill, first: number, now: number) {
+  return Math.min(
+    ...bill.tableCalls
+      .map((event) => Date.parse(event.calledAt))
+      .filter((at) => at >= first && at <= now)
+  );
+}
+
 export function timer(bill: PassBill, now: number, limits = defaultThresholds) {
   const { takeaway, courses, completedAt } = project(bill);
   if (completedAt != null) {
@@ -34,11 +42,7 @@ export function timer(bill: PassBill, now: number, limits = defaultThresholds) {
   const oldest = (items: PassBill['items']) =>
     Math.min(...items.map((item) => Date.parse(item.addedAt ?? '')).filter(Number.isFinite));
   const first = oldest(bill.items);
-  const call = Math.min(
-    ...bill.tableCalls
-      .map((event) => Date.parse(event.calledAt))
-      .filter((at) => at >= first && at <= now)
-  );
+  const call = firstMainsCall(bill, first, now);
   const mains = course?.key === 'mains' && !course.stamp;
   const called = mains && Number.isFinite(call);
   const waiting = mains && !called && courses.some((c) => c.key === 'starters' && !!c.stamp);

@@ -3,7 +3,7 @@ import { dispatch, type PassBill } from './dispatch';
 type Dish = [string, number, string, string?, string?];
 const minute = 60000;
 
-export function demoBills(now: number) {
+export function demoBills(now: number, busyService = false) {
   const time = (minutes: number) => new Date(now + minutes * minute).toISOString();
   function order(
     ref: string,
@@ -135,5 +135,168 @@ export function demoBills(now: number) {
     ],
     { name: 'Jamie', due: 21 }
   );
-  return [twelve, four, seven, nine, fifteen, dessert, takeaway, nextBag, laterBag, ready, done];
+  const standard = [
+    twelve,
+    four,
+    seven,
+    nine,
+    fifteen,
+    dessert,
+    takeaway,
+    nextBag,
+    laterBag,
+    ready,
+    done,
+  ];
+
+  if (!busyService) {
+    return standard;
+  }
+  const startersSent = (bill: PassBill, minutes: number) =>
+    dispatch(bill, 'starters', 'send', now - minutes * minute);
+  const busyTables = [
+    order('2', 16, [
+      ['starters', 1, 'Tom yum', 'No mushrooms', 'Prawn'],
+      ['starters', 1, 'Chicken wings'],
+      ['mains', 2, 'Khao soi', undefined, 'Chicken'],
+    ]),
+    startersSent(
+      order(
+        '6',
+        37,
+        [
+          ['starters', 1, 'Sharing platter'],
+          ['mains', 2, 'Weeping tiger'],
+          ['mains', 1, 'Papaya salad'],
+          ['mains', 2, 'Sticky rice'],
+        ],
+        { called: 14 }
+      ),
+      23
+    ),
+    order('8', 10, [
+      ['mains', 2, 'Duck red curry'],
+      ['mains', 1, 'Pad Thai', undefined, 'Prawn'],
+      ['mains', 2, 'Coconut rice'],
+    ]),
+    startersSent(
+      order(
+        '10',
+        27,
+        [
+          ['starters', 2, 'Fish cakes'],
+          ['mains', 1, 'Green curry'],
+          ['mains', 1, 'Pad kra pao'],
+        ],
+        { called: 8 }
+      ),
+      15
+    ),
+    dispatch(
+      order('11', 42, [
+        ['mains', 2, 'Tamarind duck'],
+        ['desserts', 1, 'Banana fritter'],
+        ['desserts', 1, 'Coconut ice cream'],
+      ]),
+      'mains',
+      'send',
+      now - 7 * minute
+    ),
+    startersSent(
+      order('13', 19, [
+        ['starters', 2, 'Chicken satay'],
+        ['mains', 2, 'Beef massaman'],
+        ['mains', 2, 'Jasmine rice'],
+      ]),
+      6
+    ),
+    order('14', 5, [
+      ['starters', 1, 'Duck spring rolls'],
+      ['mains', 1, 'Pad Thai', 'Gluten free', 'Tofu'],
+    ]),
+    startersSent(
+      order(
+        '18',
+        20,
+        [
+          ['starters', 1, 'Crispy pork belly'],
+          ['mains', 2, 'Yellow curry'],
+        ],
+        { called: 3 }
+      ),
+      11
+    ),
+    order('19', 2, [
+      ['mains', 2, 'Drunken noodles'],
+      ['mains', 1, 'Morning glory'],
+    ]),
+    order('21', 0.25, [
+      ['starters', 1, 'Chicken dumplings'],
+      ['mains', 1, 'Panang curry', 'Extra hot'],
+      ['mains', 1, 'Sticky rice'],
+    ]),
+  ];
+  const extraBags: [string, string, number, Dish[]][] = [
+    [
+      '101',
+      'Lee',
+      -4,
+      [
+        ['mains', 1, 'Pad Thai'],
+        ['mains', 2, 'Red curry'],
+        ['mains', 1, 'Egg fried rice'],
+      ],
+    ],
+    [
+      '103',
+      'Jo',
+      2,
+      [
+        ['starters', 2, 'Fish cakes'],
+        ['mains', 1, 'Beef massaman'],
+        ['mains', 1, 'Sticky rice'],
+      ],
+    ],
+    [
+      '107',
+      'Rory',
+      23,
+      [
+        ['mains', 1, 'Papaya salad'],
+        ['mains', 1, 'Weeping tiger'],
+      ],
+    ],
+    [
+      '108',
+      'Drew',
+      27,
+      [
+        ['starters', 1, 'Chicken satay'],
+        ['mains', 2, 'Pad kra pao'],
+      ],
+    ],
+    [
+      '109',
+      'Morgan',
+      30,
+      [
+        ['mains', 1, 'Crispy sea bass'],
+        ['mains', 1, 'Coconut rice'],
+      ],
+    ],
+    [
+      '110',
+      'Fran',
+      35,
+      [
+        ['mains', 2, 'Green curry'],
+        ['mains', 2, 'Sticky rice'],
+      ],
+    ],
+  ];
+  return [
+    ...standard,
+    ...busyTables,
+    ...extraBags.map(([ref, name, due, items]) => order(ref, 36 - due, items, { name, due })),
+  ];
 }

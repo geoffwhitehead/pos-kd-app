@@ -6,17 +6,38 @@ import { PassView } from './PassView';
 
 type Undo = { before: PassBill; after: PassBill; expires: number };
 export default function Demo() {
+  const [rush, setRush] = useState(
+    () => new URLSearchParams(location.search).get('service') !== 'quiet'
+  );
   const [generation, setGeneration] = useState(0);
-  return <DemoSession key={generation} reset={() => setGeneration(generation + 1)} />;
+  return (
+    <DemoSession
+      key={generation}
+      rush={rush}
+      switchService={() => {
+        setRush(!rush);
+        setGeneration(generation + 1);
+      }}
+      reset={() => setGeneration(generation + 1)}
+    />
+  );
 }
 
-function DemoSession({ reset }: { reset: () => void }) {
+function DemoSession({
+  reset,
+  rush,
+  switchService,
+}: {
+  reset: () => void;
+  rush: boolean;
+  switchService: () => void;
+}) {
   const offset = useRef(0);
   const readTime = () => Date.now() + offset.current;
   const [now, setNow] = useState(readTime);
   const [pager] = useState(() => new FakePager());
   const [alert] = useState(() => new GroupAlert(pager, readTime));
-  const [bills, setBills] = useState(() => demoBills(now));
+  const [bills, setBills] = useState(() => demoBills(now, rush));
   const [undo, setUndo] = useState<Undo>();
   const busy = useRef(new Set<string>());
 
@@ -85,6 +106,14 @@ function DemoSession({ reset }: { reset: () => void }) {
           <span>
             {pager.attempts.length} {pager.attempts.length === 1 ? 'signal' : 'signals'}
           </span>
+          <div role="group" aria-label="Demo service">
+            <button aria-pressed={!rush} onClick={rush ? switchService : undefined}>
+              Quiet
+            </button>
+            <button aria-pressed={rush} onClick={!rush ? switchService : undefined}>
+              Busy service
+            </button>
+          </div>
           <button
             onClick={() => {
               offset.current += 300000;

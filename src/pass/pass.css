@@ -1,4 +1,5 @@
 .pass {
+  --slip-width: calc(220px * var(--display-scale, 1));
   --ink: #f6faf9;
   --dull: #b1c0ca;
   --line: #32404b;
@@ -189,26 +190,110 @@
   flex: 1;
   border-top: 1px solid var(--line);
 }
-.pass .laneLabel button {
-  font-size: 22px;
-  min-height: 38px;
-  color: inherit;
-  padding: 0 12px;
+.pass .laneLabel > span {
+  font-size: 13px;
+  color: var(--dull);
+  font-weight: 600;
 }
 .pass .tickets {
+  position: relative;
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: min(100%, calc(258px * var(--display-scale, 1)));
-  gap: 10px;
-  overflow-x: auto;
+  grid-auto-columns: min(100%, var(--slip-width));
+  gap: 9px;
   align-items: start;
-  scroll-snap-type: x proximity;
-  scrollbar-color: #647786 transparent;
   padding: 2px 0 6px;
+  overflow-x: auto;
 }
+.pass .ticketMeasure {
+  position: absolute;
+  visibility: hidden;
+  width: min(100%, var(--slip-width));
+  height: 1px;
+}
+.pass .demoBar [role='group'] {
+  display: flex;
+  border-radius: 7px;
+  background: var(--card);
+}
+.pass .demoBar [aria-pressed='true'] {
+  background: var(--gold);
+  color: #291c0b;
+  border-color: var(--gold);
+}
+.pass .slipStack {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.pass .slip {
+  background: var(--paper);
+  color: var(--dark);
+  border: 0;
+  border-left: 5px solid var(--accent);
+  border-radius: 4px;
+  padding: 5px 8px;
+  min-width: 0;
+  font:
+    700 calc(14px * var(--display-scale, 1))/1.2 Arial,
+    sans-serif;
+  font-variant-caps: small-caps;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.pass .slip > span {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.pass .slip strong {
+  font-size: 1.32em;
+  margin-right: auto;
+  letter-spacing: -0.02em;
+}
+.pass .slip span + span {
+  margin-top: 2px;
+  color: #46525a;
+}
+.pass .slip i {
+  margin-left: auto;
+  font:
+    700 20px/0.7 Arial,
+    sans-serif;
+  color: var(--action);
+}
+.pass .slip em {
+  background: #ffe0d4;
+  color: #951c08;
+  padding: 0 4px;
+  font-style: normal;
+}
+.pass .slip.needsHelp {
+  border-color: #c33218;
+  background: #ffe0d4;
+}
+.pass .expandedCheque {
+  margin: auto;
+  overscroll-behavior: contain;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  padding: 0;
+  max-height: 94dvh;
+  width: min(94vw, max(290px, var(--slip-width)));
+}
+.pass .expandedCheque::backdrop {
+  background: rgb(3 9 13 / 72%);
+}
+.pass .expandedCheque > div > button {
+  width: 100%;
+  margin-bottom: 6px;
+}
+
 .pass .ticket {
   position: relative;
-  scroll-snap-align: start;
+
   min-width: 0;
   color: #15202a;
   background: var(--paper);
@@ -216,6 +301,7 @@
     600 calc(14px * var(--display-scale, 1))/1.18 'Liberation Mono',
     'Courier New',
     monospace;
+  font-variant-caps: small-caps;
   overflow-wrap: anywhere;
   padding-bottom: 9px;
   border-radius: 4px 4px 0 0;
@@ -226,19 +312,21 @@
 .pass .ticket header {
   background: var(--wash);
   color: var(--dark);
-  padding: 7px 10px 6px;
+  padding: 6px 8px 5px;
   border-top: 4px solid var(--accent);
 }
 .pass .ticket h2 {
   font:
     800 25px/1.07 Arial,
     sans-serif;
+  font-variant-caps: small-caps;
   letter-spacing: -0.035em;
 }
 .pass .ticket button {
   font:
     700 15px/1.15 Arial,
     sans-serif;
+  font-variant-caps: small-caps;
   border-radius: 5px;
   min-height: 48px;
   min-width: 48px;
@@ -271,16 +359,19 @@
   text-transform: uppercase;
 }
 .pass .detail {
-  font-size: 0.91em;
+  font-size: 0.96em;
   margin-top: 5px;
 }
+.pass .slip .late,
 .pass .ticket .late,
 .pass .dish em {
   color: #a91f10;
 }
+.pass .slip .soon,
 .pass .ticket .soon {
   color: #803700;
 }
+.pass .slip .ready,
 .pass .ticket .ready {
   color: #035d43;
 }
@@ -291,7 +382,7 @@
   border: 1.5px solid var(--action);
 }
 .pass .ticket section {
-  padding: 6px 9px;
+  padding: 5px 7px;
   border-top: 1px dashed #908f83;
 }
 .pass .ticket section.hot {
@@ -299,7 +390,7 @@
   background: #00000008;
 }
 .pass .course {
-  font-size: 0.85em;
+  font-size: 0.93em;
   margin-bottom: 4px;
   color: #48515a;
 }
@@ -390,8 +481,13 @@
 }
 @media (max-width: 600px) {
   .pass .tickets {
-    grid-auto-columns: min(92%, 310px);
-    scroll-snap-type: x mandatory;
+    grid-auto-columns: 100%;
+  }
+  .pass .ticketMeasure {
+    width: 100%;
+  }
+  .pass .compactToggle {
+    display: none;
   }
 }
 @media (max-width: 1200px) {
@@ -491,15 +587,24 @@
   line-height: 1.55;
 }
 
-@media (min-width: 1050px) and (max-height: 970px) {
+@media (min-width: 950px) and (max-height: 970px) {
+  .pass {
+    --slip-width: calc(212px * var(--display-scale, 1));
+    padding-bottom: 4px;
+  }
+  .pass .slipStack {
+    gap: 4px;
+  }
+  .pass .slip {
+    padding-block: 4px;
+  }
   .pass .lanes:has(.lane + .lane) {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) calc(258px * var(--display-scale, 1));
+    grid-template-columns: minmax(0, 1fr) var(--slip-width);
     gap: 14px;
   }
-  .pass .takeout .tickets {
-    grid-auto-flow: row;
-    grid-template-columns: 100%;
+  .pass .lanes:has(.dine) .takeout .laneLabel > span {
+    display: none;
   }
 }
 .pass .controllerBar button {

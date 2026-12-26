@@ -12,7 +12,7 @@ type PassOrder = Pick<
   | 'items'
   | 'tableCalls'
   | 'dispatch'
->;
+> & { createdAt?: string };
 type Receipt = { billId: string; dispatch: DispatchProgress };
 
 // Overlay identifiers only. The latest board always owns the items, notes,
@@ -31,6 +31,7 @@ export function passBill(
       : order.dispatch;
   let bill: PassBill = {
     billId: order.billId,
+    createdAt: order.createdAt,
     displayRef: order.displayRef,
     items: order.items,
     serviceType: order.serviceType,
