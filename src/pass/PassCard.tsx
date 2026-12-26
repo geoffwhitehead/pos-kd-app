@@ -22,10 +22,13 @@ export function Bell() {
   );
 }
 
-function grouped(items: PassBill['items'], bill: PassBill) {
+function grouped(items: PassBill['items'], outstanding: PassBill['items']) {
+  const remaining = new Map(outstanding.map((item) => [item.billItemId, item.quantity]));
   const rows = new Map<string, { item: PassBill['items'][number]; sent: boolean; total: number }>();
-  for (const item of items) {
-    const sent = bill.covered[item.billItemId] != null;
+  function add(item: PassBill['items'][number], total: number, sent: boolean) {
+    if (total <= 0) {
+      return;
+    }
     const key = JSON.stringify([
       item.name,
       item.modifiers,
@@ -35,10 +38,15 @@ function grouped(items: PassBill['items'], bill: PassBill) {
     ]);
     const row = rows.get(key);
     if (row) {
-      row.total += item.quantity;
+      row.total += total;
     } else {
-      rows.set(key, { item, sent, total: item.quantity });
+      rows.set(key, { item, sent, total });
     }
+  }
+  for (const item of items) {
+    const left = remaining.get(item.billItemId) ?? 0;
+    add(item, left, false);
+    add(item, item.quantity - left, true);
   }
   return [...rows.values()];
 }
@@ -115,13 +123,13 @@ export function PassCard({ bill, now, compact, ringing, onCall, disabled, recove
                       : ''}
               </span>
             </div>
-            {grouped(items, bill).map(({ item, total, sent: done }) => {
+            {grouped(items, outstanding).map(({ item, total, sent: done }) => {
               const note = [...item.modifiers, item.printMessage].filter(Boolean).join(' · ');
               if (compact && !note) {
                 return null;
               }
               return (
-                <div key={item.billItemId} className="dish">
+                <div key={item.billItemId + (done ? '-sent' : '-pending')} className="dish">
                   <span className={done ? 'covered' : ''}>
                     <b>{total}×</b>
                     <span>{item.name}</span>

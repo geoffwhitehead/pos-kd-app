@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { PassCard } from './PassCard';
 import { PassScreen } from './PassScreen';
 import { postDispatch } from '../api/dispatch';
 import { WebSerialPager } from './webSerialPager';
@@ -69,7 +70,9 @@ it('shows failed USB calls for manual recovery and keeps a confirmed write over 
   expect(await screen.findByText('✓ Made')).toBeVisible();
   rerender(view({ ...data }));
   expect(screen.getByText('✓ Made')).toBeVisible();
-  rerender(view({ ...data, activeOrders: { inHouse: [], takeaway: [], unassigned: [] } }));
+  await act(async () => {
+    rerender(view({ ...data, activeOrders: { inHouse: [], takeaway: [], unassigned: [] } }));
+  });
   expect(screen.queryByText('✓ Made')).toBeNull();
 });
 it('connects only by gesture, never automatically replays uncertain radio and closes on unmount', async () => {
@@ -89,4 +92,15 @@ it('connects only by gesture, never automatically replays uncertain radio and cl
   expect(postDispatch).not.toHaveBeenCalled();
   unmount();
   await waitFor(() => expect(pager.close).toHaveBeenCalled());
+});
+
+it('separates added portions from those already packed on the same line', () => {
+  const line = { ...bag.items[0], quantity: 3 };
+  const bill = { ...bag, items: [line], remainingById: { [line.billItemId]: 1 } };
+  render(
+    <PassCard bill={bill} now={Date.now()} compact={false} ringing={false} onCall={vi.fn()} />
+  );
+  expect(screen.getByText('1×').parentElement).not.toHaveClass('covered');
+  expect(screen.getByText('2×').parentElement).toHaveClass('covered');
+  expect(screen.getByText('Made & buzz')).toBeEnabled();
 });
