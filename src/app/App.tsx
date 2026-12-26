@@ -7,9 +7,17 @@ import { LoginScreen } from '../screens/LoginScreen';
 import { KitchenDisplayScreen } from '../screens/KitchenDisplayScreen';
 import { useKitchenDisplayPolling } from '../hooks/useKitchenDisplayPolling';
 
+const PassDemo = lazy(() => import('../pass/Demo'));
 const Demo = lazy(() => import('../foh/Demo'));
 
 export function App() {
+  if (/^\/pass\/demo\/?$/.test(window.location.pathname)) {
+    return (
+      <Suspense fallback={null}>
+        <PassDemo />
+      </Suspense>
+    );
+  }
   if (/^\/foh\/demo(?:\/|$)/.test(window.location.pathname)) {
     return (
       <Suspense fallback={null}>

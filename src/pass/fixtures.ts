@@ -1,0 +1,111 @@
+import { dispatch, type PassBill } from './dispatch';
+
+type Dish = [string, number, string, string?, string?];
+const minute = 60000;
+
+export function demoBills(now: number) {
+  const time = (minutes: number) => new Date(now + minutes * minute).toISOString();
+  function order(
+    ref: string,
+    age: number,
+    dishes: Dish[],
+    options: { name?: string; due?: number; called?: number } = {}
+  ): PassBill {
+    const { name, due, called } = options;
+    const billId = 'fixture-' + ref;
+    return {
+      billId,
+      displayRef: ref,
+      serviceType: name ? 'takeaway' : 'dine_in',
+      partyName: name ?? null,
+      collectionAt: due != null ? time(due) : undefined,
+      tableCalls:
+        called != null ? [{ id: 'call-' + ref, displayRef: ref, calledAt: time(-called) }] : [],
+      covered: {},
+      stamps: {},
+      calls: [],
+      items: dishes.map(([course, quantity, dish, note, modifier], index) => ({
+        billItemId: billId + '-' + index,
+        course,
+        quantity,
+        name: dish,
+        printCategory: course,
+        addedAt: time(-age),
+        modifiers: modifier ? [modifier] : [],
+        printMessage: note,
+      })),
+    };
+  }
+  const twelve = order('12', 18, [
+    ['starters', 2, 'Chicken satay'],
+    ['mains', 1, 'Green curry', 'No fish sauce', 'Tofu'],
+    ['mains', 1, 'Pad Thai', undefined, 'Chicken'],
+    ['mains', 2, 'Jasmine rice'],
+    ['desserts', 1, 'Mango sticky rice'],
+  ]);
+  const four = dispatch(
+    order(
+      '4',
+      31,
+      [
+        ['starters', 1, 'Prawn toast'],
+        ['mains', 2, 'Massaman curry', undefined, 'Beef'],
+        ['mains', 1, 'Coconut rice'],
+      ],
+      { called: 12 }
+    ),
+    'starters',
+    'send',
+    now - 21 * minute
+  );
+  const seven = order('7', 11, [
+    ['mains', 1, 'Pad see ew', undefined, 'Chicken'],
+    ['mains', 1, 'Crispy sea bass', 'Chilli on side'],
+    ['mains', 1, 'Sticky rice'],
+  ]);
+  const nine = dispatch(
+    order('9', 24, [
+      ['starters', 2, 'Vegetable rolls'],
+      ['mains', 2, 'Pad kra pao'],
+      ['mains', 1, 'Fried rice'],
+    ]),
+    'starters',
+    'send',
+    now - 35 * 1000
+  );
+  const takeaway = order(
+    '104',
+    22,
+    [
+      ['starters', 1, 'Salt & pepper squid'],
+      ['mains', 1, 'Panang curry', undefined, 'Chicken'],
+      ['mains', 2, 'Pad Thai', 'Peanut allergy'],
+      ['mains', 2, 'Jasmine rice'],
+    ],
+    { name: 'Alex', due: 6 }
+  );
+  const ready = dispatch(
+    order(
+      '102',
+      40,
+      [
+        ['mains', 2, 'Red curry'],
+        ['mains', 2, 'Jasmine rice'],
+      ],
+      { name: 'Sam', due: -2 }
+    ),
+    'takeaway',
+    'send',
+    now - 8 * minute
+  );
+  const done = dispatch(
+    order('16', 48, [
+      ['mains', 2, 'Drunken noodles'],
+      ['desserts', 2, 'Coconut ice cream'],
+    ]),
+    'all',
+    'send',
+    now - 7 * minute
+  );
+  return [twelve, four, seven, nine, takeaway, ready, done];
+}

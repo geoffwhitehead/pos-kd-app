@@ -1,0 +1,377 @@
+.pass {
+  --ink: #f6faf9;
+  --dull: #b1c0ca;
+  --line: #32404b;
+  --green: #69e5bb;
+  --gold: #ffcc74;
+  --back: #0c1219;
+  --card: #16212c;
+  min-height: 100dvh;
+  background: var(--back);
+  color: var(--ink);
+  font:
+    500 clamp(16px, 1vw, 21px)/1.27 'Avenir Next',
+    'Segoe UI',
+    Arial,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  padding: 0 1em 1.4em;
+}
+.pass :is(h1, h2) {
+  margin: 0;
+  letter-spacing: -0.04em;
+}
+.pass button {
+  border: 1px solid #455765;
+  background: #233342;
+  color: var(--ink);
+  font-weight: 700;
+  min-height: 50px;
+  min-width: 50px;
+  border-radius: 10px;
+  padding: 0 0.85em;
+  touch-action: manipulation;
+}
+.pass button:active:enabled {
+  filter: brightness(0.78);
+}
+.pass button:hover:enabled {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+.pass button:disabled {
+  cursor: default;
+  background: #202c37;
+  color: #a1aebc;
+  border-color: #32404b;
+}
+.pass .demoBar,
+.pass .toolbar,
+.pass .events,
+.pass .counters,
+.pass .actions,
+.pass .course,
+.pass header > div,
+.pass h2,
+.pass [role='status'],
+.pass .calls {
+  display: flex;
+  align-items: center;
+  gap: 0.65em;
+}
+.pass .demoBar {
+  padding: 0.6em 0;
+  font-size: 0.8em;
+  color: var(--gold);
+  flex-wrap: wrap;
+}
+.pass .demoBar b {
+  letter-spacing: 0.055em;
+}
+.pass .demoBar span {
+  margin-right: auto;
+  color: var(--dull);
+}
+.pass .demoBar button {
+  font-size: 0.95em;
+  min-height: 36px;
+  background: transparent;
+  color: var(--dull);
+  border-radius: 7px;
+}
+.pass .toolbar {
+  border-block: 1px solid var(--line);
+  padding: 0.8em 0;
+  flex-wrap: wrap;
+}
+.pass h1 {
+  font-size: 1.5em;
+  white-space: nowrap;
+}
+.pass h1 span {
+  font:
+    bold 1.4em/1 Georgia,
+    serif;
+  letter-spacing: -0.08em;
+  color: var(--green);
+  margin-right: 0.4em;
+}
+.pass time {
+  color: var(--dull);
+  font-weight: 600;
+}
+.pass .counters {
+  flex: 1;
+  justify-content: center;
+  gap: 1.5em;
+  color: var(--dull);
+  font-size: 0.82em;
+}
+.pass .counters div {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+}
+.pass .counters b {
+  color: var(--ink);
+  font-size: 1.8em;
+}
+.pass .switchView {
+  color: var(--green);
+  border-color: #3b766b;
+  background: #163632;
+}
+.pass .events {
+  min-height: 4.3em;
+  padding: 0.55em 0;
+  font-size: 0.94em;
+}
+.pass .calls {
+  overflow: auto;
+  flex: 1;
+  white-space: nowrap;
+}
+.pass .calls span {
+  background: #1d2b37;
+  padding: 0.45em 0.75em;
+  border-radius: 7px;
+}
+.pass .calls b,
+.pass .active,
+.pass .ready {
+  color: var(--green);
+}
+.pass .calls small {
+  margin-left: 0.45em;
+  color: var(--dull);
+}
+.pass [role='status'] {
+  flex-shrink: 0;
+  font-weight: 700;
+}
+.pass .events button {
+  color: var(--gold);
+  min-height: 48px;
+}
+.pass .tickets {
+  display: grid;
+  gap: 0.8em;
+  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(275px, 17.4vw)), 1fr));
+}
+.pass .ticket {
+  min-width: 0;
+  max-width: 31em;
+  overflow: hidden;
+  border-radius: 15px;
+  border: 1px solid #3a4a58;
+  background: var(--card);
+  box-shadow: 0 3px 10px #0002;
+}
+.pass header {
+  padding: 0.9em;
+  background: #1d2c39;
+}
+.pass .bag header {
+  background: #292941;
+}
+.pass .bag h2 {
+  color: #d1baff;
+}
+.pass header > div,
+.pass .course {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.3em;
+}
+.pass h2 {
+  font-size: 1.5em;
+  gap: 0.28em;
+}
+.pass .soon {
+  color: var(--gold);
+}
+.pass .late,
+.pass .dish em {
+  color: #ff9f89;
+}
+.pass .detail,
+.pass .course {
+  color: var(--dull);
+  font-size: 0.84em;
+}
+.pass .detail {
+  margin-top: 0.45em;
+}
+.pass .together {
+  width: 100%;
+  margin-top: 0.8em;
+  color: var(--green);
+  background: #152c30;
+  border-color: #3c776a;
+}
+.pass section {
+  border-top: 1px solid var(--line);
+  padding: 0.8em 0.9em;
+}
+.pass section.hot {
+  box-shadow: inset 4px 0 var(--green);
+  background: #17312f;
+}
+.pass .course {
+  font-weight: bold;
+  margin-bottom: 0.55em;
+}
+.pass .course span:first-child {
+  text-transform: uppercase;
+  letter-spacing: 0.075em;
+}
+.pass .dish {
+  margin: 0.38em 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pass .dish b {
+  display: inline-block;
+  min-width: 1.45em;
+  color: var(--dull);
+}
+.pass .dish small {
+  display: block;
+  color: var(--gold);
+  padding-left: 2.05em;
+  margin-top: 0.18em;
+  font-weight: bold;
+}
+.pass .dish em {
+  font-style: normal;
+}
+.pass .covered {
+  color: #aebfc8;
+}
+.pass .actions {
+  margin-top: 0.8em;
+  gap: 0.45em;
+}
+.pass .actions > :first-child {
+  flex: 1;
+}
+.pass .buzz:enabled {
+  background: var(--green);
+  color: #072920;
+  border-color: transparent;
+}
+.pass .sent:disabled {
+  color: #88cfb6;
+  background: #172d2d;
+  border-color: #2d4a47;
+}
+.pass .repeat {
+  padding: 0;
+  display: grid;
+  place-items: center;
+  color: var(--green);
+}
+.pass .complete:not(.bag) header {
+  background: #17262c;
+}
+.pass .empty {
+  padding: 3em;
+  text-align: center;
+  color: var(--dull);
+}
+@media (max-width: 1200px) {
+  .pass .counters {
+    order: 5;
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+  .pass time {
+    margin-right: auto;
+  }
+}
+@media (max-width: 680px) {
+  .pass {
+    padding: 0 0.65em 1em;
+  }
+  .pass .demoBar {
+    gap: 0.4em;
+  }
+  .pass .demoBar span {
+    margin-right: 0;
+  }
+  .pass .counters {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.2em;
+  }
+  .pass .events {
+    flex-wrap: wrap;
+  }
+  .pass .calls {
+    order: 4;
+    flex-basis: 100%;
+  }
+  .pass .events button {
+    margin-left: auto;
+  }
+  .pass .toolbar button {
+    flex: auto;
+  }
+  .pass time {
+    margin: 0 0 0 auto;
+  }
+  .pass .ticket {
+    max-width: none;
+  }
+  .pass .toolbar h1 {
+    flex: 1 0 68%;
+  }
+  .pass .toolbar {
+    gap: 0.5em;
+  }
+  .pass .events {
+    position: sticky;
+    top: 0;
+    background: var(--back);
+    z-index: 1;
+  }
+}
+.pass .queues {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 1em;
+  align-items: start;
+}
+.pass .queues section {
+  background: var(--card);
+  padding: 1.1em;
+  border-radius: 14px;
+}
+.pass .queues h2 {
+  font-size: 1.25em;
+}
+.pass .queues :is(p, small) {
+  color: var(--dull);
+}
+.pass .queues section > div,
+.pass .queues details {
+  margin-top: 0.8em;
+  border-top: 1px solid var(--line);
+  padding-top: 0.85em;
+}
+.pass .queues summary {
+  cursor: pointer;
+  min-height: 48px;
+  font-weight: bold;
+}
+.pass .queues summary span {
+  display: block;
+  font-size: 0.92em;
+  line-height: 1.65;
+}
+.pass .queues ul {
+  list-style: none;
+  margin: 0.45em 0 0;
+  padding: 0;
+  line-height: 1.55;
+}

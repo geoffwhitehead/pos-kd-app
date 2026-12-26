@@ -1,0 +1,52 @@
+import { defaultThresholds } from '../foh/timers';
+import type { PassBill } from './dispatch';
+import { project } from './dispatch';
+
+const minute = 60000;
+export function age(from: number, now: number) {
+  const ms = Math.max(0, now - from);
+  return !Number.isFinite(ms)
+    ? '—'
+    : ms < minute
+      ? Math.floor(ms / 1000) + 's'
+      : Math.floor(ms / minute) + 'm';
+}
+
+export function timer(bill: PassBill, now: number, limits = defaultThresholds) {
+  const { takeaway, courses, completedAt } = project(bill);
+  if (completedAt != null) {
+    return { label: (takeaway ? 'Since made ' : 'Sent ') + age(completedAt, now), tone: 'ready' };
+  }
+  if (takeaway) {
+    const diff = Date.parse(bill.collectionAt ?? '') - now;
+    if (!Number.isFinite(diff)) {
+      return { label: 'No time', tone: '' };
+    }
+    return {
+      label:
+        diff === 0
+          ? 'Due now'
+          : (diff > 0 ? 'Due in ' : 'Overdue ') + Math.ceil(Math.abs(diff) / minute) + 'm',
+      tone: diff < 0 ? 'late' : diff < 10 * minute ? 'soon' : '',
+    };
+  }
+  const course = courses.find((c) => c.outstanding.length);
+  const oldest = (items: PassBill['items']) =>
+    Math.min(...items.map((item) => Date.parse(item.addedAt ?? '')).filter(Number.isFinite));
+  const first = oldest(bill.items);
+  const call = Math.min(
+    ...bill.tableCalls
+      .map((event) => Date.parse(event.calledAt))
+      .filter((at) => at >= first && at <= now)
+  );
+  const mains = course?.key === 'mains' && !course.stamp;
+  const called = mains && Number.isFinite(call);
+  const waiting = mains && !called && courses.some((c) => c.key === 'starters' && !!c.stamp);
+  const start = called ? call : waiting ? first : oldest(course?.outstanding ?? []);
+  const limit = (waiting ? limits.call : limits.food) * minute;
+  const elapsed = now - start;
+  return {
+    label: waiting ? 'Awaiting call' : (called ? 'Called ' : 'Ordered ') + age(start, now),
+    tone: elapsed >= limit ? 'late' : elapsed >= (limit * 2) / 3 ? 'soon' : '',
+  };
+}
