@@ -598,12 +598,12 @@
   .pass .slip {
     padding-block: 4px;
   }
-  .pass .lanes:has(.lane + .lane) {
+  .pass .lanes:not(.cardLayout):has(.lane + .lane) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) var(--slip-width);
     gap: 14px;
   }
-  .pass .lanes:has(.dine) .takeout .laneLabel > span {
+  .pass .lanes:not(.cardLayout):has(.dine) .takeout .laneLabel > span {
     display: none;
   }
 }

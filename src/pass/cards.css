@@ -1,0 +1,315 @@
+.pass .layoutChoice {
+  display: flex;
+  border-radius: 10px;
+  background: var(--card);
+}
+.pass .layoutChoice button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dull);
+  background: transparent;
+  font-size: 14px;
+  padding: 0 11px;
+}
+.pass .layoutChoice button:first-child {
+  border-radius: 10px 0 0 10px;
+}
+.pass .layoutChoice button:last-child {
+  border-radius: 0 10px 10px 0;
+}
+.pass .layoutChoice [aria-pressed='true'] {
+  color: var(--green);
+  background: #173933;
+  border-color: #448772;
+}
+.pass .tickets.overlapping {
+  grid-template-columns: 100%;
+  overflow: visible;
+}
+.pass .cardRow {
+  --edge-height: 240px;
+  display: flex;
+  align-items: flex-start;
+  position: relative;
+  isolation: isolate;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-color: #647786 transparent;
+  padding-bottom: 4px;
+}
+.pass .frontCard {
+  flex: 0 0 min(100%, var(--slip-width));
+  min-width: 0;
+  filter: drop-shadow(0 3px 6px #07131480);
+}
+.pass .frontCard .ticket {
+  min-height: calc(var(--edge-height) + 10px);
+}
+.pass .frontCard:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+.pass .cardEdge {
+  --head-height: 65px;
+  container-type: inline-size;
+  flex: 1 0 66px;
+  min-width: 0;
+  max-width: var(--slip-width);
+  position: relative;
+  margin-top: 10px;
+  padding: 0;
+  height: var(--edge-height);
+  text-align: left;
+  font:
+    700 14px/1.1 Arial,
+    sans-serif;
+  font-variant-caps: small-caps;
+  color: var(--dark);
+  border: none;
+  background: transparent;
+  border-radius: 4px;
+  isolation: isolate;
+  touch-action: manipulation;
+}
+/* The paper extends under its neighbour. Only the visible strip is a tap target. */
+.pass .cardEdge::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  bottom: 0;
+  width: var(--slip-width);
+  border-radius: 8px 8px 0 0;
+  background: linear-gradient(
+    var(--accent) 4px,
+    var(--wash) 4px var(--head-height),
+    var(--paper) var(--head-height)
+  );
+  mask:
+    linear-gradient(#000 0 0) top/100% calc(100% - 5px) no-repeat,
+    conic-gradient(from 135deg at 50% 0, transparent 90deg, black 0) bottom / 10px 5px repeat-x;
+  pointer-events: none;
+}
+.pass .beforeCard::before {
+  left: 0;
+}
+.pass .afterCard::before {
+  right: 0;
+}
+.pass .cardEdge:hover:enabled,
+.pass .cardEdge:focus-visible {
+  outline: 3px solid var(--action);
+  outline-offset: -3px;
+  box-shadow: none;
+}
+.pass .cardHead,
+.pass .cardBody {
+  display: flex;
+  flex-direction: column;
+  padding-inline: 8px;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.pass .cardHead {
+  height: var(--head-height);
+  justify-content: center;
+  padding-top: 4px;
+}
+.pass .cardHead strong {
+  font-size: 23px;
+  letter-spacing: -0.03em;
+}
+.pass .cardHead .soon {
+  color: #803700;
+}
+.pass .cardHead .late {
+  color: #a91f10;
+}
+.pass .cardBody {
+  overflow: hidden;
+  padding-bottom: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed #908f83;
+  height: calc(var(--edge-height) - var(--head-height));
+  font-size: 14px;
+  color: #475361;
+}
+.pass .cardBody > b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 18px;
+}
+.pass .cardSummary {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+}
+.pass .cardSummary strong {
+  color: var(--dark);
+  font-size: 15px;
+}
+.pass .cardDishes {
+  margin-top: 2px;
+  padding-top: 6px;
+  border-top: 1px dashed #aaa99f;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  container: dishes / size;
+  gap: 4px;
+  font:
+    600 14px/1.12 'Liberation Mono',
+    monospace;
+  font-variant-caps: small-caps;
+  overflow: hidden;
+}
+.pass .cardDishes > * {
+  flex-shrink: 0;
+  line-height: 16px;
+}
+@container dishes (height < 76px) {
+  .pass .cardDishes :nth-child(n + 4) {
+    display: none;
+  }
+}
+@container dishes (height < 56px) {
+  .pass .cardDishes :nth-child(n + 3) {
+    display: none;
+  }
+}
+@container dishes (height < 36px) {
+  .pass .cardDishes :nth-child(n + 2) {
+    display: none;
+  }
+}
+@container dishes (height < 16px) {
+  .pass .cardDishes > * {
+    display: none;
+  }
+}
+.pass .cardDishes span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pass .cardDishes b {
+  color: var(--action);
+}
+.pass .takeout .cardRow {
+  --edge-height: 222px;
+}
+.pass .cardRow.compactCards {
+  --edge-height: 183px;
+}
+.pass .compactCards .cardDishes {
+  display: none;
+}
+.pass .cardBody > :not(.cardDishes) {
+  flex-shrink: 0;
+}
+.pass .beforeCard {
+  box-shadow: -4px 0 8px -4px #0413108c;
+}
+.pass .afterCard {
+  box-shadow: 4px 0 8px -4px #0413108c;
+}
+
+.pass .cardBody em {
+  align-self: flex-start;
+  background: #ffe0d4;
+  color: #941c09;
+  padding: 2px 4px;
+  font-style: normal;
+  border-radius: 3px;
+}
+@container (max-width: 100px) {
+  .pass .cardHead,
+  .pass .cardBody {
+    padding-inline: 5px;
+  }
+  .pass .cardHead strong > span {
+    display: none;
+  }
+  .pass .cardBody,
+  .pass .cardHead b {
+    font-size: 13px;
+  }
+  .pass .cardSummary strong {
+    font-size: 14px;
+  }
+}
+@media (max-width: 680px) {
+  .pass .layoutChoice {
+    flex: 1;
+  }
+  .pass .layoutChoice button {
+    justify-content: center;
+    padding-inline: 7px;
+  }
+  .pass .layoutChoice svg {
+    display: none;
+  }
+  .pass .toolbar .switchView {
+    font-size: 14px;
+    padding-inline: 8px;
+  }
+  .pass .cardLayout .laneLabel > span {
+    font-size: 12px;
+  }
+}
+
+@container (max-width: 94px) {
+  .pass .cardBody > b {
+    white-space: normal;
+    line-height: 1.05;
+  }
+  .pass .cardDishes {
+    font-size: 12px;
+  }
+}
+@media (min-width: 950px) and (max-height: 970px) {
+  .pass .cardLayout:has(.takeout) .dine .frontCard {
+    max-height: max(250px, calc(100dvh - 522px));
+    overflow-y: auto;
+    scrollbar-color: var(--action) var(--paper);
+    scrollbar-width: thin;
+  }
+  .pass .takeout .cardRow:not(.compactCards) {
+    --edge-height: 201px;
+  }
+}
+
+@media (min-width: 950px) {
+  .pass .cardLayout:has(.takeout) .dine .cardRow:not(.compactCards) {
+    min-height: clamp(250px, calc(100dvh - 522px), 464px);
+  }
+}
+
+@media (min-width: 950px) and (max-height: 970px) {
+  .pass:has(.cardLayout) .demoBar {
+    padding: 3px 0;
+  }
+  .pass:has(.cardLayout) .toolbar {
+    padding: 3px 0;
+  }
+  .pass:has(.cardLayout) .events {
+    min-height: 40px;
+    padding: 0;
+  }
+  .pass .cardLayout .laneLabel {
+    height: 32px;
+  }
+  .pass .cardLayout .tickets {
+    padding-bottom: 2px;
+  }
+}
+
+@media (max-width: 600px) {
+  .pass:has(.cardLayout) .compactToggle {
+    display: block;
+    font-size: 14px;
+  }
+}

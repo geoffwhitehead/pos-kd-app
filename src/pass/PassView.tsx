@@ -6,7 +6,10 @@ import { age, timer } from './passTimers';
 import { Bell, PassCard } from './PassCard';
 import { workload } from './workload';
 import { QueuePreview } from './QueuePreview';
+import { CardRow } from './CardRow';
+import { usePassPreferences } from './passPreferences';
 import './pass.css';
+import './cards.css';
 
 type Props = {
   bills: PassBill[];
@@ -15,6 +18,7 @@ type Props = {
   top: ReactNode;
   undo?: ReactNode;
   preview?: boolean;
+  device?: string;
   disabled?: boolean;
   recovery?: (bill: PassBill) => ReactNode;
   buzz: (bill: PassBill, target: Target, repeat: boolean) => void;
@@ -104,7 +108,8 @@ function Lane({
   disabled,
   recovery,
   compact,
-}: Omit<Props, 'top'> & { takeaway: boolean; compact: boolean }) {
+  cards,
+}: Omit<Props, 'top'> & { takeaway: boolean; compact: boolean; cards: boolean }) {
   const title = takeaway ? 'Takeaway' : 'Eat in';
   const rail = useRef<HTMLDivElement>(null);
   const measure = useRef<HTMLDivElement>(null);
@@ -128,6 +133,7 @@ function Lane({
   }, []);
   const { full, stacks } = layout(bills.length, columns, takeaway ? 4 : 8);
   const overflow = bills.slice(full);
+  const overlap = cards && overflow.length > 0;
   const expanded =
     selected &&
     overflow.find((bill) => bill.billId === selected.id && callCount(bill) === selected.calls);
@@ -175,29 +181,45 @@ function Lane({
         <h2>{title}</h2>
         <b>{bills.length}</b>
         <i />
-        {overflow.length ? <span>{overflow.length} stacked · Tap to open</span> : null}
+        {overlap ? (
+          <span>{columns < 4 ? 'Swipe · Tap to open' : 'Tap a cheque to bring it forward'}</span>
+        ) : overflow.length ? (
+          <span>{overflow.length} stacked · Tap to open</span>
+        ) : null}
       </div>
-      <div ref={rail} className="tickets">
+      <div ref={rail} className={overlap ? 'tickets overlapping' : 'tickets'}>
         <div ref={measure} className="ticketMeasure" aria-hidden="true" />
-        {bills.slice(0, full).map((bill) => card(bill))}
-        {Array.from({ length: stacks }, (_, index) => (
-          <div className="slipStack" key={index}>
-            {overflow
-              .slice(
-                Math.ceil((index * overflow.length) / stacks),
-                Math.ceil(((index + 1) * overflow.length) / stacks)
-              )
-              .map((bill) => (
-                <StackedCheque
-                  key={bill.billId}
-                  bill={bill}
-                  now={now}
-                  needsHelp={Boolean(recovery?.(bill))}
-                  open={() => select({ id: bill.billId, calls: callCount(bill) })}
-                />
-              ))}
-          </div>
-        ))}
+        {overlap ? (
+          <CardRow
+            compact={compact}
+            bills={bills}
+            now={now}
+            renderCard={card}
+            recovery={recovery}
+          />
+        ) : (
+          <>
+            {bills.slice(0, full).map((bill) => card(bill))}
+            {Array.from({ length: stacks }, (_, index) => (
+              <div className="slipStack" key={index}>
+                {overflow
+                  .slice(
+                    Math.ceil((index * overflow.length) / stacks),
+                    Math.ceil(((index + 1) * overflow.length) / stacks)
+                  )
+                  .map((bill) => (
+                    <StackedCheque
+                      key={bill.billId}
+                      bill={bill}
+                      now={now}
+                      needsHelp={Boolean(recovery?.(bill))}
+                      open={() => select({ id: bill.billId, calls: callCount(bill) })}
+                    />
+                  ))}
+              </div>
+            ))}
+          </>
+        )}
       </div>
       {expanded ? (
         <ExpandedCheque close={() => select(undefined)}>{card(expanded, true)}</ExpandedCheque>
@@ -228,7 +250,7 @@ export function PassView(props: Props) {
   }, []);
   const [queues, setQueues] = useState(false);
   const [recent, setRecent] = useState(false);
-  const [compact, setCompact] = useState(false);
+  const { layout: mode, compact, change } = usePassPreferences(props.device, Boolean(preview));
   const interaction = useRef(Date.now());
   const touch = () => {
     interaction.current = Date.now();
@@ -297,13 +319,42 @@ export function PassView(props: Props) {
           ))}
         </div>
         {!queues ? (
-          <button
-            className="compactToggle"
-            aria-pressed={compact}
-            onClick={() => setCompact(!compact)}
-          >
-            {compact ? 'Full contents' : 'Compact'}
-          </button>
+          <>
+            <div className="layoutChoice" role="group" aria-label="Cheque layout">
+              {(['stacks', 'cards'] as const).map((option) => (
+                <button
+                  key={option}
+                  aria-pressed={mode === option}
+                  onClick={() => change({ layout: option })}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="19"
+                    height="19"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    {option === 'stacks' ? (
+                      <path d="M3 4h8v16H3z M14 4h7v6h-7z M14 14h7v6h-7z" />
+                    ) : (
+                      <path d="M2 6h5v12H2z M7 3h10v18H7z M17 6h5v12h-5z" />
+                    )}
+                  </svg>
+                  {option === 'stacks' ? 'Stacks' : 'Cards'}
+                </button>
+              ))}
+            </div>
+            <button
+              className="compactToggle"
+              aria-pressed={compact}
+              onClick={() => change({ compact: !compact })}
+            >
+              {compact ? 'Full contents' : 'Compact'}
+            </button>
+          </>
         ) : null}
         <button
           className="switchView"
@@ -338,13 +389,14 @@ export function PassView(props: Props) {
       {queues ? (
         <QueuePreview work={work} now={now} />
       ) : visible.length ? (
-        <div className="lanes">
+        <div className={mode === 'cards' ? 'lanes cardLayout' : 'lanes'}>
           {[false, true].map((takeaway) => {
             const lane = visible.filter((b) => (b.serviceType === 'takeaway') === takeaway);
             return lane.length ? (
               <Lane
                 {...(held ?? props)}
-                key={String(takeaway) + String(recent)}
+                key={mode + String(takeaway) + String(recent)}
+                cards={mode === 'cards'}
                 takeaway={takeaway}
                 bills={
                   recent

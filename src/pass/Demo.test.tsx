@@ -7,6 +7,7 @@ beforeEach(() => {
   vi.useFakeTimers({ now: Date.parse('2026-12-26T19:24:00Z') });
 });
 afterEach(() => {
+  localStorage.removeItem('kd.pass.demo');
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });

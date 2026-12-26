@@ -248,6 +248,7 @@ export function PassScreen({ data, session, error }: Props) {
   }
   return (
     <PassView
+      device={pairing}
       bills={bills}
       now={now}
       until={alerts.until}
