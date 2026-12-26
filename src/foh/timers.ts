@@ -1,3 +1,4 @@
+import { activeFoodCall } from '../lib/dispatchSummary';
 import type { ActiveOrderCard } from '../types/kitchenDisplay';
 import { minute } from './service';
 
@@ -28,10 +29,11 @@ export function orderTimers(
       minutes >= threshold ? 'red' : minutes >= Math.ceil((threshold * 2) / 3) ? 'gold' : 'mint';
     timers.push({ label, minutes, tone, complete: Boolean(to) });
   }
-  if (order.foodOrderedAt || order.status === 'active') {
+  const sent = order.dispatch?.completedAt != null;
+  if (!sent && (order.foodOrderedAt || order.status === 'active')) {
     add('Food', order.firstDrinkAt, order.foodOrderedAt ?? undefined, limits.food);
   }
-  if (order.hasStarters && order.foodOrderedAt) {
+  if (order.hasStarters && order.foodOrderedAt && activeFoodCall(order)) {
     const call = order.tableCalls.find(
       (event) => Date.parse(event.calledAt) >= Date.parse(order.foodOrderedAt!)
     );

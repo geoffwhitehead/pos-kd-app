@@ -1,3 +1,4 @@
+import { dispatchSummary, activeFoodCall } from '../lib/dispatchSummary';
 import type {
   ActiveOrderCard,
   BookingSegment,
@@ -23,6 +24,9 @@ export function countdown(time: string, now: number) {
 }
 
 export function orderStatus(order: ActiveOrderCard) {
+  if (order.dispatch?.completedAt != null) {
+    return 'Food sent';
+  }
   if (order.status === 'called') {
     return 'Called';
   }
@@ -46,12 +50,18 @@ export function serviceSummary(data: KitchenDisplayResponse, now: number) {
   const inHouse = [...data.activeOrders.inHouse].sort(
     (left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt)
   );
-  const takeaway = [...data.activeOrders.takeaway].sort(
-    (left, right) =>
-      collectionTime(left) - collectionTime(right) ||
-      Date.parse(left.createdAt) - Date.parse(right.createdAt)
-  );
+  const work = dispatchSummary(data, now);
+  const byCollection = (list: ActiveOrderCard[]) =>
+    [...list].sort(
+      (left, right) =>
+        collectionTime(left) - collectionTime(right) ||
+        Date.parse(left.createdAt) - Date.parse(right.createdAt)
+    );
+  const preparing = byCollection(work.preparing);
+  const ready = byCollection(work.ready);
+  const takeaway = [...preparing, ...ready];
   const calls = inHouse
+    .filter(activeFoodCall)
     .flatMap((order) => order.tableCalls)
     .sort((left, right) => Date.parse(right.calledAt) - Date.parse(left.calledAt));
   const orders = new Map(inHouse.map((order) => [order.displayRef, order]));
@@ -187,7 +197,13 @@ export function serviceSummary(data: KitchenDisplayResponse, now: number) {
     turns: rows
       .filter((row) => row.requiresTable || row.deadline <= now + 15 * minute)
       .sort((left, right) => left.actionAt - right.actionAt),
-    overdue: takeaway.filter((order) => collectionTime(order) <= now),
+    dispatchEnabled: work.enabled,
+    preparing,
+    ready,
+    collectionOverdue: work.collectionOverdue,
+    overdue: preparing.filter((order) =>
+      work.enabled ? collectionTime(order) < now : collectionTime(order) <= now
+    ),
   };
 }
 

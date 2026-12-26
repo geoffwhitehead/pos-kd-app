@@ -3,7 +3,11 @@ import { dispatch, project, type PassBill, type Target } from './dispatch';
 import type { GroupAlert } from './pager';
 
 type PageCommand = Exclude<DispatchCommand, { action: 'undo' }>;
-export type QueueEntry = { phase: 'check' | 'failed' | 'ready'; command: DispatchCommand };
+export type QueueEntry = {
+  attempted?: boolean;
+  phase: 'check' | 'failed' | 'ready';
+  command: DispatchCommand;
+};
 export type Journal = {
   read(): Promise<QueueEntry[]>;
   put(entry: QueueEntry): Promise<void>;
@@ -39,6 +43,7 @@ function buildCommand(bill: PassBill, target: Target, repeat: boolean): PageComm
 export class DispatchQueue {
   private busy = new Set<string>();
   private syncing = false;
+  private submitting?: string;
   constructor(
     private journal: Journal,
     private alerts: GroupAlert
@@ -145,20 +150,33 @@ export class DispatchQueue {
     ) {
       return null;
     }
-    const entry: QueueEntry = {
-      phase: 'ready',
-      command: {
-        action: 'undo',
-        target: command.target,
-        undoOf: command.requestId,
-        requestId: crypto.randomUUID(),
-        billId: command.billId,
-        displayRef: command.displayRef,
-        occurredAt: new Date(now).toISOString(),
-      },
-    };
-    await this.journal.put(entry);
-    return entry;
+    this.busy.add(command.billId);
+    try {
+      // A local-only send must not be replayed minutes later with an expired undo.
+      const pending = (await this.entries()).find(
+        (row) => row.command.requestId === command.requestId
+      );
+      if (pending && !pending.attempted && this.submitting !== command.requestId) {
+        await this.journal.remove(command.requestId);
+        return null;
+      }
+      const entry: QueueEntry = {
+        phase: 'ready',
+        command: {
+          action: 'undo',
+          target: command.target,
+          undoOf: command.requestId,
+          requestId: crypto.randomUUID(),
+          billId: command.billId,
+          displayRef: command.displayRef,
+          occurredAt: new Date(now).toISOString(),
+        },
+      };
+      await this.journal.put(entry);
+      return entry;
+    } finally {
+      this.busy.delete(command.billId);
+    }
   }
 
   // Only run against a successful board read. Missing bills during an outage
@@ -188,7 +206,18 @@ export class DispatchQueue {
           blocked.add(billId);
           continue;
         }
+        this.submitting = requestId;
+        // An undo may have removed this row while an earlier bill was syncing.
+        const current = (await this.entries()).find((row) => row.command.requestId === requestId);
+        if (!current || current.phase !== 'ready' || this.busy.has(billId)) {
+          this.submitting = undefined;
+          continue;
+        }
+        if (!current.attempted) {
+          await this.journal.put({ ...current, attempted: true });
+        }
         const reply = await post(command).catch(() => null);
+        this.submitting = undefined;
         if (!reply) {
           break;
         }
@@ -203,6 +232,7 @@ export class DispatchQueue {
       }
       return results;
     } finally {
+      this.submitting = undefined;
       this.syncing = false;
     }
   }

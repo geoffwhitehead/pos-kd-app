@@ -131,10 +131,16 @@ function Ticket({
         : until <= 10 * minute
           ? 'gold'
           : 'mint';
+  const made = order.dispatch?.completedAt;
   const quantity = order.items.reduce((sum, item) => sum + item.quantity, 0);
   return (
     <article
-      className={'ticket ' + tone + (changes.orders.has(order.displayRef) ? ' changed' : '')}
+      className={
+        'ticket ' +
+        tone +
+        (made != null ? ' made' : '') +
+        (changes.orders.has(order.displayRef) ? ' changed' : '')
+      }
     >
       <div className="ticket-top">
         <strong>{order.collectionAt ? clock(order.collectionAt) : 'No time'}</strong>
@@ -150,12 +156,28 @@ function Ticket({
               ? countdown(order.collectionAt, now)
               : age(order.createdAt, now) + ' open'}
         </b>
-        {compact ? null : <span>In {clock(order.createdAt)}</span>}
+        {stale || compact || made != null ? null : order.dispatch ? (
+          <span>Preparing</span>
+        ) : (
+          <span>In {clock(order.createdAt)}</span>
+        )}
         <span>
           {quantity} {quantity === 1 ? 'item' : 'items'}
         </span>
       </div>
-      {compact ? null : <ItemList groups={ticketGroups(order)} />}
+      {made != null ? (
+        <details className="packed">
+          <summary>
+            {stale ? 'Check contents' : 'Ready ' + age(new Date(made).toISOString(), now)} ·
+            Contents
+          </summary>
+          {ticketGroups(order).flatMap((group) =>
+            [...group.items.values()].map((item) => <Dish key={item.billItemId} item={item} />)
+          )}
+        </details>
+      ) : compact ? null : (
+        <ItemList groups={ticketGroups(order)} />
+      )}
     </article>
   );
 }
@@ -183,7 +205,10 @@ export function Cheques({
       <header>
         <h2>Takeaway cheques</h2>
         <span>
-          {count} open{compact ? ' · Summary' : ''}
+          {summary.dispatchEnabled
+            ? 'Preparing ' + summary.preparing.length + ' · Ready ' + summary.ready.length
+            : count + ' open'}
+          {compact ? ' · Summary' : ''}
         </span>
       </header>
       <div

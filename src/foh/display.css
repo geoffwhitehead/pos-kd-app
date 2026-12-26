@@ -1106,3 +1106,21 @@
     outline-color: transparent;
   }
 }
+
+.foh .pickup-line.made,
+.foh .ticket.made {
+  background: color-mix(in srgb, var(--mint) 9%, var(--panel));
+}
+.foh .ticket.made {
+  border-color: var(--mint);
+  overflow: auto;
+}
+.foh .packed {
+  color: var(--text);
+  font-size: min(1em, 15cqh, 6cqw);
+}
+.foh .packed summary {
+  cursor: pointer;
+  font-weight: bold;
+  padding: .42em 0;
+}

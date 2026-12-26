@@ -45,7 +45,7 @@ describe('fixture-only pass screen', () => {
   it('shares one page, unlocks the repeat, reopens additions and drops paid orders', async () => {
     render(<Demo />);
     await click(button('Buzz all'));
-    await click(button('Made & buzz'));
+    await click(table('Takeaway 104').getByRole('button', { name: 'Made & buzz' }));
     expect(screen.getByText('1 signal')).toBeVisible();
     tick(4999);
     expect(button('Buzz takeaway again')).toBeDisabled();
@@ -77,4 +77,15 @@ describe('fixture-only pass screen', () => {
     expect(await alert.request('d', true)).toBe('failed');
     expect(pager.attempts).toEqual(['a', 'c']);
   });
+});
+
+it('keeps eat-in and takeaway cheques in distinct named rows with readable prep notes', () => {
+  render(<Demo />);
+  const eatIn = within(screen.getByRole('region', { name: 'Eat in' }));
+  const collection = within(screen.getByRole('region', { name: 'Takeaway' }));
+  expect(eatIn.getByRole('article', { name: 'Table 12' })).toBeVisible();
+  expect(eatIn.queryByRole('article', { name: 'Takeaway 104' })).toBeNull();
+  expect(collection.getByRole('article', { name: 'Takeaway 104' })).toBeVisible();
+  expect(collection.getByText('Peanut allergy')).toBeVisible();
+  expect(collection.queryByRole('button', { name: 'Buzz mains' })).toBeNull();
 });

@@ -1,3 +1,4 @@
+import { refreshSession } from '../api/refreshSession';
 import { createContext, useEffect, useEffectEvent, useState } from 'react';
 import { buildApiUrl, getApiBaseUrl } from '../config/api';
 import { getLatestAuthSession } from '../lib/authStorage';
@@ -20,7 +21,7 @@ export const defaults = {
   useTablePlan: false,
 };
 export const Settings = createContext(defaults);
-export type Mode = Display | 'kitchen';
+export type Mode = Display | 'kitchen' | 'pass';
 
 export function inWindow(now: Date, start: string, end: string) {
   const time = formatServiceClockTime(now);
@@ -28,9 +29,15 @@ export function inWindow(now: Date, start: string, end: string) {
 }
 
 export function useManagedScreen(session: AuthSession | null, slot: Mode | 'launcher') {
-  const [config, setConfig] = useState<{ view: Mode; settings: typeof defaults } | null>(null);
+  const [config, setConfig] = useState<{
+    pairing: string;
+    view: Mode | 'launcher';
+    passEnabled: boolean;
+    settings: typeof defaults;
+  } | null>(null);
   const pairing = session?.refreshToken.split('.')[1];
-  const view = config?.view ?? slot;
+  const managed = config && config.pairing === pairing ? config : null;
+  const view = managed?.view ?? slot;
   const [update, setUpdate] = useState<string | null>(null);
   const current = useEffectEvent(() => ({
     auth: session ? getLatestAuthSession(session) : null,
@@ -39,7 +46,7 @@ export function useManagedScreen(session: AuthSession | null, slot: Mode | 'laun
   }));
   useEffect(() => {
     setConfig(null);
-    if (!pairing || slot === 'launcher') {
+    if (!pairing) {
       return;
     }
     let closed = false;
@@ -47,25 +54,35 @@ export function useManagedScreen(session: AuthSession | null, slot: Mode | 'laun
     let revision: number | undefined;
     async function report() {
       const { auth, view, update } = current();
-      if (!auth) {
+      if (!auth || !pairing) {
         return;
       }
       try {
-        const response = await fetch(buildApiUrl(getApiBaseUrl(), '/api/kd/screen'), {
-          method: 'POST',
-          headers: {
-            Authorization: 'Bearer ' + auth.accessToken,
-            'X-Kitchen-Request': '1',
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            slot,
-            view,
-            lastUpdate: update ? Date.parse(update) : null,
-            version: import.meta.url.split('/').pop()?.split('?')[0],
-          }),
-          signal: AbortSignal.timeout(10000),
-        });
+        const heartbeat = (token: string) =>
+          fetch(buildApiUrl(getApiBaseUrl(), '/api/kd/screen'), {
+            method: 'POST',
+            headers: {
+              Authorization: 'Bearer ' + token,
+              'X-Kitchen-Request': '1',
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              slot,
+              view,
+              lastUpdate: update ? Date.parse(update) : null,
+              version: import.meta.url.split('/').pop()?.split('?')[0],
+            }),
+            signal: AbortSignal.timeout(10000),
+          });
+        let response = await heartbeat(auth.accessToken);
+        if (response.status === 401 && (slot === 'pass' || slot === 'launcher') && !closed) {
+          setConfig(null);
+          const renewed = await refreshSession(auth);
+          if (closed) {
+            return;
+          }
+          response = await heartbeat(renewed.accessToken);
+        }
         if (response.ok) {
           const result = await response.json();
           if (closed) {
@@ -76,7 +93,16 @@ export function useManagedScreen(session: AuthSession | null, slot: Mode | 'laun
             return;
           }
           revision = result.reload;
-          setConfig({ view: result.view, settings: { ...defaults, ...result.settings } });
+          const passEnabled = result.passEnabled === true;
+          const next = slot === 'launcher' ? 'launcher' : result.view;
+          setConfig({
+            pairing,
+            passEnabled,
+            view: next === 'pass' && !passEnabled ? slot : next,
+            settings: { ...defaults, ...result.settings },
+          });
+        } else if (!closed && [401, 403, 404, 503].includes(response.status)) {
+          setConfig((previous) => (previous?.passEnabled ? null : previous));
         }
       } catch {
         // Management outages must not stop service or discard the last settings.
@@ -92,7 +118,7 @@ export function useManagedScreen(session: AuthSession | null, slot: Mode | 'laun
       window.clearTimeout(timer);
     };
   }, [pairing, slot]);
-  const settings = config?.settings ?? defaults;
+  const settings = managed?.settings ?? defaults;
   useEffect(() => {
     const root = document.documentElement;
     const apply = () => {
@@ -110,7 +136,7 @@ export function useManagedScreen(session: AuthSession | null, slot: Mode | 'laun
       root.style.removeProperty('--display-scale');
     };
   }, [settings]);
-  return { view, settings, setUpdate };
+  return { view, settings, setUpdate, passEnabled: managed?.passEnabled === true };
 }
 
 export function serviceActive(

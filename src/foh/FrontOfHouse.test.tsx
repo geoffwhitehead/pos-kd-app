@@ -361,6 +361,54 @@ describe('front of house', () => {
     expect(screen.queryByText(/spend|revenue|£/i)).not.toBeInTheDocument();
   });
 
+  it('revokes the managed Pass and launcher on a disabled response', async () => {
+    const report = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ view: 'pass', passEnabled: true }))
+      .mockResolvedValue(new Response(null, { status: 403 }));
+    vi.stubGlobal('fetch', report);
+    const hook = renderHook(() => useManagedScreen(session, 'kitchen'));
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(hook.result.current).toMatchObject({ passEnabled: true, view: 'pass' });
+    await act(async () => vi.advanceTimersByTimeAsync(20000));
+    expect(hook.result.current).toMatchObject({ passEnabled: false, view: 'kitchen' });
+    hook.unmount();
+  });
+
+  it.each(['orders', 'performance'] as const)(
+    'distinguishes ready and preparing takeaways on %s',
+    async (display) => {
+      const data = await load();
+      const ready = data.activeOrders.takeaway.find((order) => order.billRef === '201')!;
+      ready.dispatch = {
+        tracked: true,
+        revision: 1,
+        remainingById: {},
+        covered: {},
+        stamps: {},
+        remaining: 0,
+        completedAt: now - 6 * 60000,
+      };
+      const { container } = render(
+        <DemoFeeds.Provider value={{}}>
+          <FrontOfHouse display={display} data={data} error={null} lastSuccessfulFetchAt={at(0)} />
+        </DemoFeeds.Provider>,
+        { wrapper: AuthProvider }
+      );
+      expect(container.textContent).toMatch(/Ready 6m/);
+      expect(container.textContent).toMatch(/Preparing/);
+      const rows = container.querySelectorAll(display === 'orders' ? '.pickup-line' : '.ticket');
+      expect(rows[0]).toHaveTextContent('#202');
+      expect(rows[1]).toHaveTextContent('#201');
+      if (display === 'performance') {
+        const details = rows[1].querySelector('details')!;
+        fireEvent.click(details.querySelector('summary')!);
+        expect(details.open).toBe(true);
+        expect(details).toHaveTextContent('Wine');
+      }
+    }
+  );
+
   it('keeps the original screen slot when reassigned and retains settings on a failed heartbeat', async () => {
     const report = vi
       .fn()
@@ -811,7 +859,10 @@ describe('front of house', () => {
       { ...rice, id: 'offer', offerShortName: 'Set A' },
     ];
     const activeOrders = { inHouse: [], takeaway: [{ ...pickup, items }] };
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ ...board, activeOrders })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ ...board, activeOrders }))
+    );
     const summary = serviceSummary(await load(), now);
     const { container } = render(<Cheques summary={summary} now={now} delayed={false} />);
     const lines = Array.from(

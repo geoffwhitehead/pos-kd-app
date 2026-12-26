@@ -289,17 +289,26 @@ describe("KitchenDisplayScreen", () => {
       <KitchenDisplayScreen data={initial} isLoading={false} error={null} />,
     );
     const next = structuredClone(initial);
-    const order = next.activeOrders.inHouse.find((order) => order.displayRef === "12")!;
+    const order = next.activeOrders.inHouse.find(
+      (order) => order.displayRef === "12",
+    )!;
     order.billId = "second-bill-at-12";
-    next.tables.find((row) => row.displayRef === "12")!.liveOverlay!.billId = order.billId;
-    rerender(<KitchenDisplayScreen data={next} isLoading={false} error={null} />);
+    next.tables.find((row) => row.displayRef === "12")!.liveOverlay!.billId =
+      order.billId;
+    rerender(
+      <KitchenDisplayScreen data={next} isLoading={false} error={null} />,
+    );
     const empty = {
       ...next,
       tables: [],
       activeOrders: { inHouse: [], takeaway: [], unassigned: [] },
     };
-    rerender(<KitchenDisplayScreen data={empty} isLoading={false} error={null} />);
-    expect(screen.getAllByRole("button", { name: /^live order 12$/i })).toHaveLength(1);
+    rerender(
+      <KitchenDisplayScreen data={empty} isLoading={false} error={null} />,
+    );
+    expect(
+      screen.getAllByRole("button", { name: /^live order 12$/i }),
+    ).toHaveLength(1);
   });
 
   it("does not write retained overlays into the fetched snapshot", () => {
@@ -308,11 +317,17 @@ describe("KitchenDisplayScreen", () => {
       <KitchenDisplayScreen data={initial} isLoading={false} error={null} />,
     );
     const next = structuredClone(initial);
-    next.tables.forEach((row) => { row.liveOverlay = null; });
+    next.tables.forEach((row) => {
+      row.liveOverlay = null;
+    });
     next.activeOrders.inHouse = [];
-    rerender(<KitchenDisplayScreen data={next} isLoading={false} error={null} />);
+    rerender(
+      <KitchenDisplayScreen data={next} isLoading={false} error={null} />,
+    );
     expect(next.tables.every((row) => row.liveOverlay === null)).toBe(true);
-    expect(screen.getByRole("button", { name: /^live order 12$/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /^live order 12$/i }),
+    ).toBeInTheDocument();
   });
 
   it("opens the full cheque when a booking with an active order is clicked", () => {
@@ -419,7 +434,9 @@ describe("KitchenDisplayScreen", () => {
       />,
     );
 
-    expect(screen.queryByTestId("service-window-overlay")).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("service-window-overlay"),
+    ).not.toBeInTheDocument();
   });
 
   it("does not show the out-of-hours overlay during service hours", () => {
@@ -435,4 +452,45 @@ describe("KitchenDisplayScreen", () => {
       screen.queryByTestId("service-window-overlay"),
     ).not.toBeInTheDocument();
   });
+});
+
+it("removes sent food from both queues and the call footer while keeping occupancy and ready counts", () => {
+  const data = structuredClone(sampleKitchenDisplayResponse);
+  const completed = {
+    tracked: true,
+    revision: 1,
+    remainingById: {},
+    covered: {},
+    remaining: 0,
+    stamps: {},
+    completedAt: Date.parse(data.timeline.now),
+  };
+  data.activeOrders.inHouse[0].dispatch = completed;
+  data.activeOrders.takeaway[0].dispatch = completed;
+  render(
+    <KitchenDisplayScreen
+      data={data}
+      isLoading={false}
+      error={null}
+      lastSuccessfulFetchAt={data.timeline.now}
+    />,
+  );
+  expect(screen.getByLabelText("Eat-In")).toHaveTextContent(
+    /no active orders/i,
+  );
+  expect(screen.getByLabelText("Takeaway")).toHaveTextContent(
+    /no active orders/i,
+  );
+  expect(screen.getByLabelText(/bill calls/i)).toHaveTextContent(
+    /no bill calls/i,
+  );
+  expect(screen.getByText("Active Tables").parentElement).toHaveTextContent(
+    "1",
+  );
+  expect(screen.getByText("Kitchen Cheques").parentElement).toHaveTextContent(
+    "0 dishes left",
+  );
+  expect(screen.getByText("Preparing").parentElement).toHaveTextContent(
+    "1 ready",
+  );
 });

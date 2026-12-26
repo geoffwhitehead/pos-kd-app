@@ -107,5 +107,33 @@ export function demoBills(now: number) {
     'send',
     now - 7 * minute
   );
-  return [twelve, four, seven, nine, takeaway, ready, done];
+  const fifteen = order('15', 9, [
+    ['mains', 1, 'Stir fried chicken & cashews'],
+    ['mains', 1, 'Thai green curry', 'Mild', 'Prawns'],
+    ['mains', 2, 'Sticky rice'],
+  ]);
+  const dessert = order('23', 4, [
+    ['desserts', 2, 'Coconut ice cream'],
+    ['desserts', 1, 'Banana fritter'],
+  ]);
+  const nextBag = order(
+    '105',
+    12,
+    [
+      ['starters', 1, 'Vegetable spring rolls'],
+      ['mains', 1, 'Chicken fried rice'],
+      ['mains', 1, 'Red curry', 'No bamboo shoots', 'Beef'],
+    ],
+    { name: 'Chris', due: 14 }
+  );
+  const laterBag = order(
+    '106',
+    8,
+    [
+      ['mains', 2, 'Pad see ew', undefined, 'Tofu'],
+      ['mains', 1, 'Prawn crackers'],
+    ],
+    { name: 'Jamie', due: 21 }
+  );
+  return [twelve, four, seven, nine, fifteen, dessert, takeaway, nextBag, laterBag, ready, done];
 }

@@ -16,7 +16,10 @@ export function getDisplay(pathname: string) {
 
 type Monitor = { availLeft: number; availTop: number; availWidth: number; availHeight: number };
 
-export function Launcher({ demo = false }: { demo?: boolean } = {}) {
+export function Launcher({
+  demo = false,
+  passEnabled = false,
+}: { demo?: boolean; passEnabled?: boolean } = {}) {
   const root = demo ? '/foh/demo/' : '/foh/';
   const prefix = demo ? 'nomi-demo-' : 'nomi-';
   const [notice, setNotice] = useState('');
@@ -67,6 +70,13 @@ export function Launcher({ demo = false }: { demo?: boolean } = {}) {
               </span>
             </a>
           ))}
+          {passEnabled && !demo ? (
+            <a href="/pass" target="nomi-pass">
+              <span>04</span>
+              <strong>Kitchen pass</strong>
+              <span>Call runners for food</span>
+            </a>
+          ) : null}
         </nav>
         {multi.getScreenDetails ? <button onClick={arrange}>Arrange across displays</button> : null}
         <p>

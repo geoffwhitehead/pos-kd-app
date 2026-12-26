@@ -7,6 +7,9 @@ import { LoginScreen } from '../screens/LoginScreen';
 import { KitchenDisplayScreen } from '../screens/KitchenDisplayScreen';
 import { useKitchenDisplayPolling } from '../hooks/useKitchenDisplayPolling';
 
+const PassScreen = lazy(() =>
+  import('../pass/PassScreen').then((module) => ({ default: module.PassScreen }))
+);
 const PassDemo = lazy(() => import('../pass/Demo'));
 const Demo = lazy(() => import('../foh/Demo'));
 
@@ -32,20 +35,25 @@ function LiveApp() {
   const { session, signIn, signOut, status, updateSession } = useAuth();
   const [signInError, setSignInError] = useState<string | null>(null);
   const [isSigningIn, setIsSigningIn] = useState(false);
-  const { view, settings, setUpdate } = useManagedScreen(
+  const { view, settings, setUpdate, passEnabled } = useManagedScreen(
     session,
-    getDisplay(window.location.pathname) ?? 'kitchen'
+    /^\/pass\/?$/.test(window.location.pathname)
+      ? 'pass'
+      : (getDisplay(window.location.pathname) ?? 'kitchen')
   );
   const display = view === 'kitchen' ? null : view;
   useEffect(() => {
-    if (display) {
+    if (display === 'pass') {
+      document.title = 'Pass · Nomi';
+    } else if (display) {
       document.title = (display === 'launcher' ? 'Front of house' : displays[display]) + ' · Nomi';
     }
   }, [display]);
   const { data, error, isLoading, lastSuccessfulFetchAt } = useKitchenDisplayPolling(
-    display === 'launcher' ? null : session,
+    display === 'launcher' || (display === 'pass' && !passEnabled) ? null : session,
     {
-      frontOfHouse: Boolean(display),
+      frontOfHouse: Boolean(display) && display !== 'pass',
+      pass: display === 'pass',
       settings,
       onAuthFailure: signOut,
       onSessionRefresh: updateSession,
@@ -56,7 +64,7 @@ function LiveApp() {
   if (status !== 'authenticated' || session == null) {
     return (
       <LoginScreen
-        title={display ? 'Front of house' : 'Kitchen Display'}
+        title={display === 'pass' ? 'Kitchen pass' : display ? 'Front of house' : 'Kitchen Display'}
         isLoading={isSigningIn}
         error={signInError}
         onSubmit={async (params) => {
@@ -75,7 +83,28 @@ function LiveApp() {
   }
 
   if (display === 'launcher') {
-    return <Launcher />;
+    return <Launcher passEnabled={passEnabled} />;
+  }
+  if (display === 'pass') {
+    if (!passEnabled) {
+      return (
+        <main style={{ padding: 32 }}>
+          Pass requires an authorised display. <a href="/">Open kitchen</a>
+        </main>
+      );
+    }
+    return (
+      <Settings.Provider value={settings}>
+        <Suspense fallback={null}>
+          <PassScreen
+            key={session.refreshToken.split('.')[1]}
+            session={session}
+            data={data}
+            error={error}
+          />
+        </Suspense>
+      </Settings.Provider>
+    );
   }
   if (display) {
     return (

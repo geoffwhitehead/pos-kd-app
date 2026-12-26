@@ -106,7 +106,8 @@ export function Reviews({
     return null;
   }
   const { inHouse, calls, overdue, turns, bookingsAvailable, late } = summary;
-  const urgent = adaptive && Boolean(late.length || overdue.length || turns.length);
+  const urgent =
+    adaptive && Boolean(late.length || overdue.length || summary.collectionOverdue || turns.length);
   if (feed?.status === 'ok') {
     const cutoff = now - reviewDays * 1440 * minute;
     const dated = feed.reviews.every((review) => Number.isFinite(Date.parse(review.createdAt)));
@@ -126,8 +127,8 @@ export function Reviews({
         </header>
         {urgent ? (
           <div className="urgent-summary gold">
-            Needs attention · {late.length} late · {turns.length} turns · {overdue.length} past
-            collection
+            Needs attention · {late.length} late · {turns.length} turns ·{' '}
+            {overdue.length + summary.collectionOverdue} past collection
           </div>
         ) : null}
         {!dated ? (
@@ -145,10 +146,17 @@ export function Reviews({
   const details = [
     ['Late parties', bookingsAvailable ? late.length : '—'],
     ['Drinks only', inHouse.filter((order) => order.barOnly).length],
-    ['Food ordered', inHouse.filter((order) => order.status === 'food_ordered').length],
+    [
+      'Food ordered',
+      inHouse.filter(
+        (order) => order.status === 'food_ordered' && order.dispatch?.completedAt == null
+      ).length,
+    ],
     ['Calls on open tables', calls.length],
     ['Upcoming turns', bookingsAvailable ? turns.length : '—'],
-    ['Past collection', overdue.length],
+    summary.dispatchEnabled
+      ? ['Late prep / collection', overdue.length + ' / ' + summary.collectionOverdue]
+      : ['Past collection', overdue.length],
   ];
   return (
     <section className="panel">

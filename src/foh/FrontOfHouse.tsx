@@ -317,7 +317,11 @@ function Orders({
         <Panel
           title="Takeaway"
           meta={
-            takeaway.length + ' orders' + (overdue.length ? ' · ' + overdue.length + ' late' : '')
+            summary.dispatchEnabled
+              ? 'Preparing ' + summary.preparing.length + ' · Ready ' + summary.ready.length
+              : takeaway.length +
+                ' orders' +
+                (overdue.length ? ' · ' + overdue.length + ' late' : '')
           }
         >
           {takeaway.length ? (
@@ -330,6 +334,9 @@ function Orders({
               {takeaway.map((order) => {
                 const until = order.collectionAt ? Date.parse(order.collectionAt) - now : Infinity;
                 const checkTill = delayed || order.delayed;
+                const made = order.dispatch?.completedAt;
+                const stage =
+                  made != null ? 'Ready ' + age(new Date(made).toISOString(), now) : 'Preparing';
                 const tone = checkTill
                   ? 'muted'
                   : until < 0
@@ -340,7 +347,9 @@ function Orders({
                 return (
                   <div
                     className={
-                      'row pickup-line' + (changes.orders.has(order.displayRef) ? ' changed' : '')
+                      'row pickup-line' +
+                      (made != null ? ' made' : '') +
+                      (changes.orders.has(order.displayRef) ? ' changed' : '')
                     }
                     key={order.billId}
                   >
@@ -362,9 +371,18 @@ function Orders({
                     </div>
                     <div>
                       <strong>
+                        {summary.dispatchEnabled && !checkTill ? (
+                          <span className={made != null ? 'mint' : 'gold'}>{stage} · </span>
+                        ) : null}
                         #{order.billRef} {order.partyName}
                       </strong>
-                      <small>{'Opened ' + clock(order.createdAt)}</small>
+                      <small>
+                        {summary.dispatchEnabled && !checkTill && until < 0
+                          ? made != null
+                            ? 'Collection overdue'
+                            : 'Kitchen overdue'
+                          : 'Opened ' + clock(order.createdAt)}
+                      </small>
                     </div>
                   </div>
                 );

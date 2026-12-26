@@ -93,6 +93,7 @@ it('never calls the pager if the journal fails, or for a locked course', async (
 it('replays a send and undo in gesture order without another physical alert', async () => {
   const { queue, post, pager } = setup();
   const record = await queue.tap(first, 'starters');
+  await queue.sync([first], post);
   const undo = await queue.undo(record!);
   expect(undo?.command).toMatchObject({ action: 'undo', undoOf: record?.command.requestId });
   await queue.sync([first], post);
@@ -108,5 +109,15 @@ it('does not rebuzz a stale repeat after the till reopens the course', async () 
     items: [...second.items, { ...second.items[0], billItemId: 'new' }],
   };
   expect(await queue.resolve(changed, record!.command.requestId, 'retry')).toBeNull();
+  expect(pager.attempts).toHaveLength(1);
+});
+
+it('cancels a wholly offline send locally so reconnect cannot mark it made after undo expires', async () => {
+  const { queue, post, pager, store } = setup();
+  const record = await queue.tap(first, 'starters');
+  await queue.undo(record!);
+  expect(await store.read()).toEqual([]);
+  await queue.sync([first], post);
+  expect(post).not.toHaveBeenCalled();
   expect(pager.attempts).toHaveLength(1);
 });

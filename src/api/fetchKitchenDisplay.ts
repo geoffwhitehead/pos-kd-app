@@ -363,6 +363,18 @@ export function normalizeKitchenDisplayResponse(
     ...payload.activeOrders.inHouse,
     ...payload.activeOrders.takeaway,
   ]) {
+    if (
+      !pass &&
+      order.dispatch &&
+      (order.dispatch.stamps.mains ||
+        !order.items.some(
+          (item) =>
+            item.course === "mains" &&
+            order.dispatch!.remainingById[item.id] > 0,
+        ))
+    ) {
+      order.billCallLogs = [];
+    }
     order.billCallLogs = order.billCallLogs?.filter(
       (log) => !log.printMessage?.trim(),
     );
@@ -412,7 +424,11 @@ export function normalizeKitchenDisplayResponse(
           ? order
           : { ...order, items: filterKitchenItems(order.items) },
       )
-      .filter((order) => order.items.length > 0)
+      .filter(
+        (order) =>
+          order.items.length > 0 ||
+          (!pass && order.dispatch && order.serviceType === "dine_in"),
+      )
       .map((order) => toActiveOrderCard(order, frontOfHouse, pass));
   }
 

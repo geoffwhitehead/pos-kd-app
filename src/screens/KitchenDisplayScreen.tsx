@@ -1,3 +1,4 @@
+import { activeFoodCall, dispatchSummary } from "../lib/dispatchSummary";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { Settings, inWindow, serviceActive } from "../foh/displaySettings";
 import {
@@ -67,6 +68,7 @@ function findSelectedReview(reviews: BoardReview[], reviewId: string | null) {
 
 function getBillCalls(data: KitchenDisplayResponse | null): FooterBillCall[] {
   return [...(data?.activeOrders.inHouse ?? [])]
+    .filter(activeFoodCall)
     .flatMap((order) =>
       (order.tableCalls ?? []).map((call) => ({
         ...call,
@@ -217,9 +219,13 @@ export function KitchenDisplayScreen({
     import.meta.env.VITE_ENABLE_REVIEW_PREVIEW === "true"
       ? mockBoardReviews
       : [];
+  const work = useMemo(() => dispatchSummary(data, wallTime), [data, wallTime]);
   const selectedOrder =
     detailSelection?.type === "order"
-      ? findSelectedOrder(data, detailSelection.displayRef)
+      ? findSelectedOrder(
+          data && work.enabled ? { ...data, activeOrders: work } : data,
+          detailSelection.displayRef,
+        )
       : null;
   const selectedReview =
     detailSelection?.type === "review"
@@ -352,6 +358,9 @@ export function KitchenDisplayScreen({
           <div className={styles.statCard}>
             <span className={styles.statLabel}>Kitchen Cheques</span>
             <strong className={styles.statValue}>{stats.kitchenCheques}</strong>
+            {work.enabled ? (
+              <span className={styles.statMeta}>{work.dishes} dishes left</span>
+            ) : null}
           </div>
           <div className={styles.statCard}>
             <span className={styles.statLabel}>Ordering Soon</span>
@@ -379,8 +388,15 @@ export function KitchenDisplayScreen({
             </span>
           </div>
           <div className={styles.statCard}>
-            <span className={styles.statLabel}>Takeaway Live</span>
+            <span className={styles.statLabel}>
+              {work.enabled ? "Preparing" : "Takeaway Live"}
+            </span>
             <strong className={styles.statValue}>{stats.takeawayLive}</strong>
+            {work.enabled ? (
+              <span className={styles.statMeta}>
+                {work.ready.length} ready · {work.kitchenOverdue} late
+              </span>
+            ) : null}
           </div>
           <div className={`${styles.statCard} ${styles.clockCard}`}>
             <span className={styles.statLabel}>Time</span>
@@ -441,7 +457,7 @@ export function KitchenDisplayScreen({
               <>
                 <OrderLane
                   title="Eat-In"
-                  orders={sortActiveOrders(data?.activeOrders.inHouse ?? [])}
+                  orders={sortActiveOrders(work.inHouse)}
                   currentTime={currentTime}
                   onSelect={(displayRef) =>
                     setDetailSelection({ type: "order", displayRef })
@@ -449,18 +465,16 @@ export function KitchenDisplayScreen({
                 />
                 <OrderLane
                   title="Takeaway"
-                  orders={sortActiveOrders(data?.activeOrders.takeaway ?? [])}
+                  orders={sortActiveOrders(work.takeaway)}
                   currentTime={currentTime}
                   onSelect={(displayRef) =>
                     setDetailSelection({ type: "order", displayRef })
                   }
                 />
-                {(data?.activeOrders.unassigned.length ?? 0) > 0 ? (
+                {work.unassigned.length > 0 ? (
                   <OrderLane
                     title="Needs Review"
-                    orders={sortActiveOrders(
-                      data?.activeOrders.unassigned ?? [],
-                    )}
+                    orders={sortActiveOrders(work.unassigned)}
                     currentTime={currentTime}
                     onSelect={(displayRef) =>
                       setDetailSelection({ type: "order", displayRef })

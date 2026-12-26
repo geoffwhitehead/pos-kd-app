@@ -1,3 +1,5 @@
+import { useContext, type ReactNode } from 'react';
+import { Settings } from '../foh/displaySettings';
 import { formatShortTime } from '../lib/format';
 import { names, project, quantity, type PassBill, type Target } from './dispatch';
 import { age, timer } from './passTimers';
@@ -42,15 +44,17 @@ function grouped(items: PassBill['items'], bill: PassBill) {
 }
 
 type Props = {
+  disabled?: boolean;
+  recovery?: ReactNode;
   bill: PassBill;
   now: number;
   compact: boolean;
   ringing: boolean;
   onCall: (target: Target, repeat: boolean) => void;
 };
-export function PassCard({ bill, now, compact, ringing, onCall }: Props) {
+export function PassCard({ bill, now, compact, ringing, onCall, disabled, recovery }: Props) {
   const { takeaway, courses, completedAt, canSendAll } = project(bill);
-  const { label, tone } = timer(bill, now);
+  const { label, tone } = timer(bill, now, useContext(Settings));
   const ref = (takeaway ? 'Takeaway ' : 'Table ') + bill.displayRef;
   const unknown = courses.some((course) => course.key === 'unmapped' && course.outstanding.length);
   const first = Math.min(
@@ -62,46 +66,35 @@ export function PassCard({ bill, now, compact, ringing, onCall }: Props) {
       className={'ticket' + (takeaway ? ' bag' : '') + (completedAt != null ? ' complete' : '')}
     >
       <header>
-        <div>
-          <h2>
-            {takeaway ? (
-              <svg
-                width="22"
-                height="24"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                fill="none"
-                strokeWidth="2"
-                aria-hidden="true"
-              >
-                <path d="M4 7h16l1 14H3L4 7ZM9 10V5a3 3 0 0 1 6 0v5" />
-              </svg>
-            ) : null}
-            {takeaway ? '#' + bill.displayRef : ref}
-          </h2>
-          <strong className={tone}>{label}</strong>
+        <div className="paperHead">
+          <div>
+            <span className="kind">{takeaway ? 'Takeaway' : 'Eat in'}</span>
+            <h2>{takeaway ? '#' + bill.displayRef : ref}</h2>
+          </div>
+          {canSendAll ? (
+            <button disabled={disabled} className="together" onClick={() => onCall('all', false)}>
+              {unknown ? 'Buzz all including unmapped' : 'Buzz all'}
+            </button>
+          ) : (
+            <b>
+              {takeaway && bill.collectionAt
+                ? 'Due ' + formatShortTime(bill.collectionAt)
+                : quantity(bill.items) + (quantity(bill.items) === 1 ? ' dish' : ' dishes')}
+            </b>
+          )}
         </div>
         <div className="detail">
           <span>
             {takeaway
-              ? 'Takeaway · ' + (bill.partyName ?? 'Collection')
-              : 'Ordered ' +
-                (Number.isFinite(first) ? formatShortTime(new Date(first).toISOString()) : '—')}
+              ? bill.partyName || 'Collection'
+              : Number.isFinite(first)
+                ? formatShortTime(new Date(first).toISOString())
+                : '—'}
           </span>
-          <span>
-            {takeaway
-              ? bill.collectionAt
-                ? 'Due ' + formatShortTime(bill.collectionAt)
-                : 'No time'
-              : quantity(bill.items) + ' dishes'}
-          </span>
+          <strong className={tone}>{label}</strong>
         </div>
-        {canSendAll ? (
-          <button className="together" onClick={() => onCall('all', false)}>
-            {unknown ? 'Buzz all including unmapped' : 'Buzz all'}
-          </button>
-        ) : null}
       </header>
+      {recovery}
       {courses.map(({ items, outstanding, stamp, key, locked }) => {
         const sent = !outstanding.length;
         const title = names[key];
@@ -110,7 +103,7 @@ export function PassCard({ bill, now, compact, ringing, onCall }: Props) {
           <section className={hot ? 'hot' : ''} key={key}>
             <div className="course">
               <span>
-                {title} · {quantity(items)}
+                {takeaway ? 'Items' : title} · {quantity(items)}
               </span>
               <span>
                 {sent && stamp
@@ -130,7 +123,8 @@ export function PassCard({ bill, now, compact, ringing, onCall }: Props) {
               return (
                 <div key={item.billItemId} className="dish">
                   <span className={done ? 'covered' : ''}>
-                    <b>{total}×</b> {item.name}
+                    <b>{total}×</b>
+                    <span>{item.name}</span>
                   </span>
                   {note ? (
                     <small>
@@ -146,7 +140,7 @@ export function PassCard({ bill, now, compact, ringing, onCall }: Props) {
                 <span className="late">Check print category</span>
               ) : (
                 <button
-                  disabled={sent || locked}
+                  disabled={disabled || sent || locked}
                   className={sent ? 'sent' : 'buzz'}
                   onClick={() => onCall(key, false)}
                 >
@@ -160,7 +154,7 @@ export function PassCard({ bill, now, compact, ringing, onCall }: Props) {
               {sent ? (
                 <button
                   className="repeat"
-                  disabled={ringing}
+                  disabled={disabled || ringing}
                   aria-label={'Buzz ' + title.toLowerCase() + ' again'}
                   onClick={() => onCall(key, true)}
                 >

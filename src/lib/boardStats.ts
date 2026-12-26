@@ -1,3 +1,4 @@
+import { dispatchSummary } from "./dispatchSummary";
 import type {
   BookingSegment,
   KitchenDisplayResponse,
@@ -164,8 +165,9 @@ export function getServiceStats(
   const upcomingTotals = getUpcomingBookingTotals(rows, nowIso);
   const retainedTotals = getRetainedTotals(retainedOrders, nowIso);
   const activeTables = data?.activeOrders.inHouse.length ?? 0;
-  const kitchenCheques = data?.activeOrders.inHouse.length ?? 0;
-  const takeawayLive = data?.activeOrders.takeaway.length ?? 0;
+  const work = dispatchSummary(data, Date.parse(nowIso));
+  const kitchenCheques = work.inHouse.length;
+  const takeawayLive = work.takeaway.length;
   const latestTipsSnapshot = [
     ...(data?.activeOrders.inHouse ?? []),
     ...(data?.activeOrders.takeaway ?? []),

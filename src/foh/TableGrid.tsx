@@ -1,3 +1,4 @@
+import { activeFoodCall } from '../lib/dispatchSummary';
 import { LiveChanges, seatingMinutes } from './changes';
 import { floorLayout } from './floorLayout';
 import { useDisplayFeed } from './useDisplayFeed';
@@ -54,7 +55,7 @@ function tableState(
   const cheque = order ?? joinedOrder;
   const timers = cheque ? orderTimers(cheque, now, limits).filter((timer) => !timer.complete) : [];
   const drinks = timers.find((timer) => timer.label === 'Drinks');
-  const lastCall = cheque?.tableCalls.at(-1);
+  const lastCall = cheque && activeFoodCall(cheque) ? cheque.tableCalls.at(-1) : undefined;
   const stage =
     !order && joinedOrder
       ? 'With T' + joinedOrder.displayRef
