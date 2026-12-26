@@ -78,6 +78,38 @@ function DemoSession({
     }
   }
 
+  function addCheque(course: 'starters' | 'desserts') {
+    const addedAt = new Date(readTime()).toISOString();
+    setBills((current) => {
+      const displayRef = String(
+        24 + current.filter((bill) => bill.billId.startsWith('extra-')).length
+      );
+      const billId = 'extra-' + displayRef;
+      const cheque: PassBill = {
+        billId,
+        displayRef,
+        serviceType: 'dine_in',
+        partyName: null,
+        tableCalls: [],
+        calls: [],
+        stamps: {},
+        covered: {},
+        items: [
+          {
+            billItemId: billId + '-0',
+            course,
+            printCategory: course,
+            name: course === 'starters' ? 'Chicken satay' : 'Mango sticky rice',
+            addedAt,
+            quantity: 2,
+            modifiers: [],
+          },
+        ],
+      };
+      return [...current, cheque];
+    });
+  }
+
   const twelve = bills.find((bill) => bill.displayRef === '12');
   return (
     <PassView
@@ -122,6 +154,8 @@ function DemoSession({
           >
             +5 min
           </button>
+          <button onClick={() => addCheque('starters')}>+ Starters</button>
+          <button onClick={() => addCheque('desserts')}>+ Desserts</button>
           {twelve ? (
             <button
               onClick={() => {

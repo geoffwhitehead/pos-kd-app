@@ -137,9 +137,20 @@
 .pass .eatQueues {
   grid-row: span 2;
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 3fr);
+  grid-template-columns: minmax(var(--slip-width), var(--starters)) minmax(
+      var(--slip-width),
+      var(--desserts)
+    );
   grid-template-rows: repeat(2, minmax(0, 1fr));
   column-gap: 12px;
+}
+@media (min-width: 851px) {
+  .pass .eatQueues[data-single] {
+    grid-template-columns: 100%;
+  }
+  .pass .eatQueues[data-single] > :is(.starters, .desserts):has(.noWork) {
+    display: none;
+  }
 }
 .pass .mains {
   grid-column: 1 / -1;
@@ -207,6 +218,10 @@
   border-top: 1px solid var(--line);
 }
 .pass .laneLabel > span {
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
   font-size: 13px;
   color: var(--dull);
   font-weight: 600;

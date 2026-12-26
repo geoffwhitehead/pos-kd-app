@@ -1,4 +1,12 @@
-import { useContext, useLayoutEffect, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useContext,
+  useLayoutEffect,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { courseView, names, type PassQueue, type PassBill, type Target } from './dispatch';
 import { Settings } from '../foh/displaySettings';
 import { activity, laneBills, recentBills, layout } from './passLayout';
@@ -301,13 +309,19 @@ export function PassView(props: Props) {
   const current = held ?? props;
   const history = recentBills(bills);
   const fresh = history.filter(({ at }) => now - at < 90000);
-  const lane = (queue: PassQueue) => (
+  // Size the lanes from the same snapshot as the receipts, including the
+  // five-minute repeat window. A second dish on a cheque needs no extra width.
+  const visible = (queue: PassQueue) =>
+    laneBills(bills, queue, now, (bill) => Boolean(current.recovery?.(bill)));
+  const starters = visible('starters');
+  const desserts = visible('desserts');
+  const lane = (queue: PassQueue, orders = visible(queue)) => (
     <Lane
       {...current}
       key={mode + queue}
       cards={mode === 'cards'}
       queue={queue}
-      bills={laneBills(bills, queue, now, (bill) => Boolean(current.recovery?.(bill)))}
+      bills={orders}
       compact={compact}
     />
   );
@@ -403,9 +417,20 @@ export function PassView(props: Props) {
       ) : (
         <>
           <div className={mode === 'cards' ? 'lanes cardLayout' : 'lanes'}>
-            <div role="region" aria-label="Eat in" className="eatQueues">
-              {lane('starters')}
-              {lane('desserts')}
+            <div
+              role="region"
+              aria-label="Eat in"
+              className="eatQueues"
+              data-single={Boolean(starters.length) !== Boolean(desserts.length) || undefined}
+              style={
+                {
+                  '--starters': (starters.length || 1) + 'fr',
+                  '--desserts': (desserts.length || 1) + 'fr',
+                } as CSSProperties
+              }
+            >
+              {lane('starters', starters)}
+              {lane('desserts', desserts)}
               {lane('mains')}
             </div>
             {lane('takeaway')}
