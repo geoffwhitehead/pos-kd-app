@@ -1,12 +1,4 @@
-import {
-  useContext,
-  useLayoutEffect,
-  useEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from 'react';
+import { useContext, useLayoutEffect, useEffect, useRef, useState, type ReactNode } from 'react';
 import { courseView, names, type PassQueue, type PassBill, type Target } from './dispatch';
 import { Settings } from '../foh/displaySettings';
 import { activity, laneBills, recentBills, layout } from './passLayout';
@@ -142,6 +134,9 @@ function Lane({
   const takeaway = queue === 'takeaway';
   const rail = useRef<HTMLDivElement>(null);
   const measure = useRef<HTMLDivElement>(null);
+  const dessertList = useRef<HTMLDivElement>(null);
+  const [vertical, setVertical] = useState(false);
+  const [scrollable, setScrollable] = useState(false);
   const [columns, setColumns] = useState(0);
   const [depth, setDepth] = useState(4);
   const [selected, select] = useState<{ id: string; calls: number }>();
@@ -149,7 +144,10 @@ function Lane({
     const node = rail.current!;
     const ruler = measure.current!;
     const resize = () => {
-      const gap = parseFloat(getComputedStyle(node).columnGap) || 0;
+      // Follow the CSS breakpoint so narrow screens keep horizontal queues.
+      const style = getComputedStyle(node);
+      setVertical(style.flexDirection === 'column');
+      const gap = parseFloat(style.columnGap) || 0;
       const width = ruler.getBoundingClientRect().width;
       if (node.clientHeight > 0) {
         setDepth(Math.max(2, Math.floor(node.clientHeight / 60)));
@@ -164,7 +162,24 @@ function Lane({
     observer?.observe(ruler);
     return () => observer?.disconnect();
   }, []);
-  const { full, stacks } = layout(bills.length, columns, depth);
+  useLayoutEffect(() => {
+    if (!vertical) {
+      return;
+    }
+    const node = rail.current!;
+    const measureOverflow = () => setScrollable(node.scrollHeight > node.clientHeight + 1);
+    measureOverflow();
+    if (typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const observer = new ResizeObserver(measureOverflow);
+    observer.observe(node);
+    observer.observe(dessertList.current!);
+    return () => observer.disconnect();
+  }, [vertical]);
+  const { full, stacks } = vertical
+    ? { full: bills.length, stacks: 0 }
+    : layout(bills.length, columns, depth);
   const overflow = bills.slice(full);
   const overlap = cards && overflow.length > 0;
   const expanded =
@@ -220,7 +235,9 @@ function Lane({
         <h2>{title}</h2>
         <b>{bills.filter((bill) => courseView(bill, queue).remaining > 0).length}</b>
         <i />
-        {overlap ? (
+        {vertical && scrollable ? (
+          <span>Scroll ↕</span>
+        ) : overlap ? (
           <span>{columns < 4 ? 'Swipe · Tap to open' : 'Tap a cheque to bring it forward'}</span>
         ) : overflow.length ? (
           <span>{overflow.length} stacked · Tap to open</span>
@@ -229,7 +246,11 @@ function Lane({
       <div ref={rail} className={overlap ? 'tickets overlapping' : 'tickets'}>
         <div ref={measure} className="ticketMeasure" aria-hidden="true" />
         {!bills.length ? <span className="noWork">No {title.toLowerCase()} waiting</span> : null}
-        {overlap ? (
+        {vertical ? (
+          <div className="dessertList" ref={dessertList}>
+            {bills.map((bill) => card(bill))}
+          </div>
+        ) : overlap ? (
           <CardRow
             queue={queue}
             compact={compact}
@@ -309,22 +330,22 @@ export function PassView(props: Props) {
   const current = held ?? props;
   const history = recentBills(bills);
   const fresh = history.filter(({ at }) => now - at < 90000);
-  // Size the lanes from the same snapshot as the receipts, including the
-  // five-minute repeat window. A second dish on a cheque needs no extra width.
-  const visible = (queue: PassQueue) =>
-    laneBills(bills, queue, now, (bill) => Boolean(current.recovery?.(bill)));
-  const starters = visible('starters');
-  const desserts = visible('desserts');
-  const lane = (queue: PassQueue, orders = visible(queue)) => (
-    <Lane
-      {...current}
-      key={mode + queue}
-      cards={mode === 'cards'}
-      queue={queue}
-      bills={orders}
-      compact={compact}
-    />
-  );
+  const lane = (queue: PassQueue) => {
+    const orders = laneBills(bills, queue, now, (bill) => Boolean(current.recovery?.(bill)));
+    if (queue === 'desserts' && !orders.length) {
+      return null;
+    }
+    return (
+      <Lane
+        {...current}
+        key={mode + queue}
+        cards={mode === 'cards'}
+        queue={queue}
+        bills={orders}
+        compact={compact}
+      />
+    );
+  };
   const seconds = Math.max(0, Math.ceil((until - now) / 1000));
   const work = workload(bills, now);
   const metrics = [
@@ -417,21 +438,10 @@ export function PassView(props: Props) {
       ) : (
         <>
           <div className={mode === 'cards' ? 'lanes cardLayout' : 'lanes'}>
-            <div
-              role="region"
-              aria-label="Eat in"
-              className="eatQueues"
-              data-single={Boolean(starters.length) !== Boolean(desserts.length) || undefined}
-              style={
-                {
-                  '--starters': (starters.length || 1) + 'fr',
-                  '--desserts': (desserts.length || 1) + 'fr',
-                } as CSSProperties
-              }
-            >
-              {lane('starters', starters)}
-              {lane('desserts', desserts)}
+            <div role="region" aria-label="Eat in" className="eatQueues">
+              {lane('starters')}
               {lane('mains')}
+              {lane('desserts')}
             </div>
             {lane('takeaway')}
           </div>

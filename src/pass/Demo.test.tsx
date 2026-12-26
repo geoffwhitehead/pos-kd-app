@@ -173,24 +173,18 @@ it('opens partial cheques from the side, only allows repeat calls and groups one
   expect(table('Table 12', 'Mains').getByRole('button', { name: 'Buzz mains' })).toBeEnabled();
 });
 
-it('resizes by visible cheques, retaining sent receipts until they leave the row', async () => {
+it('releases the dessert column after the repeat window and restores it for a new cheque', async () => {
   render(<Demo />);
-  const row = screen.getByRole('region', { name: 'Eat in' });
-  const split = () => [
-    row.style.getPropertyValue('--starters'),
-    row.style.getPropertyValue('--desserts'),
-  ];
-  expect(split()).toEqual(['5fr', '3fr']);
-  await click(button('Add starter · 12'));
-  expect(split()).toEqual(['5fr', '3fr']);
-  await click(button('+ Starters'));
-  expect(split()).toEqual(['6fr', '3fr']);
-  await click(button('+ Desserts'));
-  expect(split()).toEqual(['6fr', '4fr']);
-  await click(table('Table 2', 'Starters').getByRole('button', { name: 'Buzz starters' }));
-  expect(split()).toEqual(['6fr', '4fr']);
+  await click(button('Quiet'));
+  await click(button('Buzz all'));
+  await click(table('Table 23', 'Desserts').getByRole('button', { name: 'Buzz desserts' }));
+  expect(lane('Desserts').getAllByRole('article')).toHaveLength(2);
   await click(button('+5 min'));
-  // Both Table 2 and the previously sent Table 9 leave Starters.
-  expect(split()).toEqual(['4fr', '4fr']);
+  expect(screen.queryByRole('region', { name: 'Desserts' })).toBeNull();
+  await click(button('+ Starters'));
+  expect(table('Table 24', 'Starters').getByText('Chicken satay')).toBeVisible();
+  expect(screen.queryByRole('region', { name: 'Desserts' })).toBeNull();
+  await click(button('+ Desserts'));
+  expect(table('Table 25', 'Desserts').getByText('Mango sticky rice')).toBeVisible();
   expect(screen.getByText('1 signal')).toBeVisible();
 });
